@@ -40,7 +40,7 @@ export default function MenuCategoryEditor({ t, restaurant, initialCategory, end
     {adding && <fieldset className="new-restaurant-category" disabled={busy}><legend>{t('قسم جديد', 'New menu category')}</legend>
       <label>{t('الاسم بالعربية (مطلوب)', 'Arabic name (required)')}<input value={name} maxLength={100} dir="rtl" onChange={e => setName(e.target.value)}/></label>
       <label>{t('الاسم بالإنجليزية (اختياري)', 'English name (optional)')}<input value={nameEn} maxLength={100} dir="ltr" onChange={e => setNameEn(e.target.value)}/></label>
-      <button type="button" disabled={busy || !name.trim()} onClick={() => void addCategory()}>{busy ? t('جاري الحفظ…', 'Saving…') : t('إضافة القسم', 'Add category')}</button>
+      <button type="button" aria-busy={busy} disabled={busy || !name.trim()} onClick={() => void addCategory()}>{busy ? t('جاري الحفظ…', 'Saving…') : t('إضافة القسم', 'Add category')}</button>
     </fieldset>}
     {error && <p className="alert" role="alert">{error}</p>}
   </div>;

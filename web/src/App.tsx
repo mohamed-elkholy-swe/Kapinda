@@ -12,7 +12,7 @@ import useHistoryState from './useHistoryState';
 import useAutoRefresh from './useAutoRefresh';
 import RestaurantImage from './RestaurantImage';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { GoogleAuthProvider, createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { GoogleAuthProvider, createUserWithEmailAndPassword, onAuthStateChanged, sendEmailVerification, signInWithEmailAndPassword, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { api, auth } from './api';
 import { statuses, type Account, type Line, type Order, type Restaurant, type RestaurantSummary } from './types';
 import Admin from './Admin';
@@ -54,7 +54,6 @@ export default function App() {
   const [menuRequest, setMenuRequest] = useState(0);
   const setSelected = (restaurant: { id: string } | null) => setRestaurantId(restaurant?.id || '');
   const [cart, setCart] = useState<Line[]>([]);
-  const [guestOrder, setGuestOrder] = useState<Order | null>(null);
   const [view, setView] = useHistoryState<'browse' | 'cart' | 'track' | 'admin' | 'profile' | 'orders' | 'restaurant' | 'delivery' | 'workspace' | 'restaurantOrders' | 'notifications'>('page', 'browse');
   useEffect(()=>{window.scrollTo(0,0);},[view]);
   useEffect(() => {
@@ -84,6 +83,21 @@ export default function App() {
   const [showPassword, setShowPassword] = useState(false);
   useEffect(() => { setShowPassword(false); }, [login, register]);
   const [user, setUser] = useState<User | null>(null);
+  const [pendingEmailUid, setPendingEmailUid] = useState<string>();
+  const [verificationFeedback, setVerificationFeedback] = useState('');
+  const [resendUntil, setResendUntil] = useState(0);
+  const needsEmailVerification = !!user && pendingEmailUid === user.uid;
+  const [checkoutAttempted, setCheckoutAttempted] = useState(false);
+  const checkoutAccessMessage = !user
+    ? t('سجّل الدخول علشان تقدر تكمل طلبك.', 'Sign in to complete your order.')
+    : needsEmailVerification
+      ? t('أكّد بريدك الإلكتروني علشان تقدر تكمل طلبك.', 'Verify your email to complete your order.')
+      : '';
+  useEffect(() => {
+    if (!resendUntil) return;
+    const timer = window.setTimeout(() => setResendUntil(0), Math.max(0, resendUntil - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [resendUntil]);
   const [account, setAccount] = useState<Account | null>(null);
   useEffect(() => {
     if (view !== 'notifications' || !account) return;
@@ -137,7 +151,22 @@ export default function App() {
   async function syncAccount(initial = false) {
     setAccountError('');
     diagnostic('account.sync.started');
-    const uid = auth?.currentUser?.uid;
+    const current = auth?.currentUser;
+    if (!current) return;
+    const uid = current.uid;
+    try {
+      const token = await current.getIdTokenResult();
+      if (current !== auth?.currentUser) return;
+      if (token.signInProvider === 'password' && token.claims.email_verified !== true) {
+        setAccount(null);
+        setPendingEmailUid(uid);
+        return;
+      }
+      setPendingEmailUid(undefined);
+    } catch (e) {
+      if (current === auth?.currentUser) setAccountError(message(e));
+      return;
+    }
     try { const result = await api<Account>('/account/me', {}, true); if (uid === auth?.currentUser?.uid) { setAccount(result); setView(current => initial && isAdministrator(result.role) && current === 'browse' ? 'admin' : current === 'admin' && !isAdministrator(result.role) || (current === 'workspace' || current === 'restaurantOrders') && !canManageRestaurants(result.role) || current === 'delivery' && !canUseDelivery(result.role) ? 'browse' : current); diagnostic('account.sync.succeeded'); } }
     catch (e) { if (uid === auth?.currentUser?.uid) { setAccountError(message(e)); diagnostic('account.sync.failed', { code: errorCode(e) }); } }
   }
@@ -147,6 +176,8 @@ export default function App() {
     return onAuthStateChanged(auth, next => {
       diagnostic(next ? 'auth.state.signed-in' : 'auth.state.signed-out');
       setUser(next); setAccount(null); setAccountError('');
+      setPendingEmailUid(undefined);
+      setVerificationFeedback('');
       if (next) { hadUser = true; setLogin(false); void syncAccount(true); }
       else { if (hadUser) { setView('browse'); setSelected(null); } hadUser = false; setCart([]); }
     }, e => { diagnostic('auth.state.failed', { code: errorCode(e) }); setAccountError(message(e)); });
@@ -177,6 +208,33 @@ export default function App() {
       throw e;
     }
   }
+  async function sendVerification(current: User) {
+    if (!auth) return;
+    setResendUntil(Date.now() + 60_000);
+    auth.languageCode = lang;
+    try {
+      const settings = window.location.hostname === 'kapinda.us' ? { url: window.location.origin } : undefined;
+      await sendEmailVerification(current, settings);
+      if (auth.currentUser === current) setVerificationFeedback(t('أرسلنا رابط التأكيد. راجع بريدك ومجلد الرسائل غير المرغوب فيها.', 'Verification link sent. Check your inbox and spam folder.'));
+    } catch (e) {
+      if (auth.currentUser === current) setVerificationFeedback(authErrorMessage(e, t));
+    }
+  }
+  async function checkVerification(current: User) {
+    setVerificationFeedback('');
+    try {
+      await current.reload();
+      if (auth?.currentUser !== current) return;
+      if (!current.emailVerified) {
+        setVerificationFeedback(t('افتح رابط التأكيد في بريدك أولاً.', 'Open the verification link in your email first.'));
+        return;
+      }
+      await current.getIdToken(true);
+      if (auth.currentUser === current) await syncAccount(true);
+    } catch (e) {
+      if (auth?.currentUser === current) setVerificationFeedback(authErrorMessage(e, t));
+    }
+  }
   async function authenticate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const data = new FormData(event.currentTarget);
     await action(async () => {
@@ -184,7 +242,10 @@ export default function App() {
       const email = String(data.get('email')).trim(), password = String(data.get('password'));
       diagnostic('auth.email.started');
       try {
-        if (register) await createUserWithEmailAndPassword(auth, email, password);
+        if (register) {
+          const credential = await createUserWithEmailAndPassword(auth, email, password);
+          await sendVerification(credential.user);
+        }
         else await signInWithEmailAndPassword(auth, email, password);
         diagnostic('auth.email.succeeded');
       } catch (e) { diagnostic('auth.email.failed', { code: errorCode(e) }); throw e; }
@@ -220,14 +281,20 @@ export default function App() {
   async function checkout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current || !cart.length) return;
+    if (checkoutAccessMessage) {
+      setCheckoutAttempted(true);
+      return;
+    }
+    if (!account) return;
+    setCheckoutAttempted(false);
     if (!orderingIsOpen()) { setOrderingOpen(false); setError(t(orderingNoticeAr, orderingNoticeEn)); return; }
     const data = new FormData(event.currentTarget);
     const customerName = String(data.get('customerName') || '').trim();
     if (!customerName) { setError(t('اسم العميل مطلوب', 'Customer name is required')); return; }
     submitting.current = true;
     await action(async () => {
-      const order = await api<Order>('/orders', { method: 'POST', body: JSON.stringify({ customerName, customerPhone: String(data.get('phone')).trim(), customerAddress: String(data.get('address')).trim(), area: String(data.get('area')).trim(), items: cart.map(({ restaurantId, menuItemId, quantity }) => ({ restaurantId, menuItemId, quantity })) }) }, !!user);
-      setCart([]); setDeliveryArea(''); setGuestOrder(user ? null : order); setView(user ? 'orders' : 'track'); setNotice(t('تم تأكيد طلبك بنجاح', 'Your order is confirmed'));
+      await api<Order>('/orders', { method: 'POST', body: JSON.stringify({ customerName, customerPhone: String(data.get('phone')).trim(), customerAddress: String(data.get('address')).trim(), area: String(data.get('area')).trim(), items: cart.map(({ restaurantId, menuItemId, quantity }) => ({ restaurantId, menuItemId, quantity })) }) }, true);
+      setCart([]); setDeliveryArea(''); setView('orders'); setNotice(t('تم تأكيد طلبك بنجاح', 'Your order is confirmed'));
     });
     submitting.current = false;
   }
@@ -240,12 +307,21 @@ export default function App() {
     </header>
     {isAdministrator(account?.role) && <div className="mobile-admin-context"><span><Icon name="settings" size={17}/>{account?.role==='SUB_ADMIN'?t('مساحة المدير المساعد','Sub Admin workspace'):t('مساحة الإدارة','Admin workspace')}</span><button onClick={()=>{if(view==='admin')setView('browse');else{setAdminSection('overview');setView('admin');}}}>{view==='admin'?t('تصفح كعميل','Customer view'):t('فتح الإدارة','Open dashboard')}</button></div>}
     <main>
+      {needsEmailVerification && user && <section className="page">
+        <div className="panel form">
+          <h2>{t('أكد بريدك الإلكتروني', 'Verify your email')}</h2>
+          <p>{t('افتح رابط التأكيد المرسل إلى بريدك لتفعيل حسابك.', 'Open the verification link in your inbox to activate your account.')} <bdi>{user.email}</bdi></p>
+          {verificationFeedback && <p role="status">{verificationFeedback}</p>}
+          <button className="primary" disabled={busy} onClick={() => void action(() => checkVerification(user))}>{t('تم تأكيد البريد الإلكتروني', 'I verified my email')}</button>
+          <button disabled={busy || !!resendUntil} onClick={() => void action(() => sendVerification(user))}>{t('إعادة إرسال الرابط', 'Resend verification link')}</button>
+          <button disabled={busy} onClick={() => void action(async () => { await signOut(auth!); setRegister(true); setLogin(true); })}>{t('التسجيل ببريد إلكتروني آخر', 'Register with a different email')}</button>
+        </div>
+      </section>}
       {['browse', 'restaurant', 'cart'].includes(view) && <OrderingNotice open={orderingOpen} t={t}/>}
       {error && <div className="alert" role="alert">{localizeOrderingMessage(error, t)}<button aria-label={t('إغلاق','Dismiss')} onClick={() => setError('')}>×</button></div>}
       {accountError && <div className="alert" role="alert">{t('تعذر تحميل حسابك.','Could not load your account.')} {accountError} <button onClick={() => void syncAccount()}>{t('إعادة المحاولة','Retry')}</button></div>}
       {view === 'browse' && <HomeBrowse restaurants={restaurants} loading={loading} t={t} money={money} search={search} setSearch={setSearch} category={category} setCategory={setCategory} onOpen={r=>{setSelected(r);setView('restaurant');}} onRetry={()=>void loadRestaurants()}/>}
-      {view === 'cart' && <section className="page"><span className="eyebrow">{t('باقي خطوة واحدة','ALMOST AT YOUR DOOR')}</span><h1>{t('سلة طلباتك','Your basket')}</h1>{!cart.length ? <div className="empty"><h2>{t('السلة لسه فاضية','Your basket is empty')}</h2><button className="primary" onClick={() => setView('browse')}>{t('اكتشف المطاعم','Explore restaurants')}</button></div> : <div className="checkout-grid"><div className="panel">{cart.map((line, index) => <div className="cart-line" key={`${line.restaurantId}-${line.menuItemId}`}><div><h3>{line.name}</h3><small>{line.restaurantName}</small><p>{money(line.price * line.quantity)}</p></div><div className="stepper"><button aria-label={t('تقليل الكمية','Decrease quantity')} onClick={() => setCart(cart.flatMap((l, i) => i !== index ? [l] : l.quantity > 1 ? [{ ...l, quantity: l.quantity - 1 }] : []))}>−</button><span>{line.quantity}</span><button aria-label={t('زيادة الكمية','Increase quantity')} onClick={() => setCart(cart.map((l, i) => i === index ? { ...l, quantity: l.quantity + 1 } : l))}>+</button></div></div>)}<div className="total-row"><span>{t('المجموع الفرعي','Subtotal')}</span><strong>{money(subtotal)}</strong></div>{deliveryFee === undefined ? <p className="muted">{t('اختر المنطقة لحساب رسوم التوصيل.', 'Select an area to calculate delivery.')}</p> : <><div className="total-row"><span>{t('رسوم التوصيل', 'Delivery fee')}</span><strong>{money(deliveryFee)}</strong></div><div className="total-row"><span>{t('الإجمالي', 'Total')}</span><strong>{money(subtotal + deliveryFee)}</strong></div></>}</div><form className="panel form" onSubmit={checkout}><h2>{t('بيانات التوصيل','Delivery details')}</h2><label>{t('اسم العميل','Customer name')}<input name="customerName" required maxLength={100} autoComplete="name" defaultValue={account?.displayName || user?.displayName || ''} onChange={event => event.currentTarget.setCustomValidity(event.currentTarget.value.trim() ? '' : t('اسم العميل مطلوب','Customer name is required'))}/></label><label>{t('رقم الموبايل','Phone number')}<input name="phone" type="tel" defaultValue={account?.phoneNumber || user?.phoneNumber || ''} required minLength={10} maxLength={20} pattern="[+0-9 ()-]{10,20}" autoComplete="tel"/></label><label>{t('المنطقة','Area')}<select name="area" required value={deliveryArea} disabled={!deliveryAreas.length || deliveryAreasFailed} onChange={event => setDeliveryArea(event.target.value)}><option value="">{deliveryAreasFailed ? t('تعذر تحميل المناطق', 'Could not load areas') : deliveryAreas.length ? t('اختر المنطقة', 'Select your area') : t('جاري تحميل المناطق…', 'Loading areas…')}</option>{deliveryAreas.map(area => <option key={area.name} value={area.name}>{area.name}: {money(area.fee)}</option>)}</select></label>{deliveryAreasFailed && <button type="button" onClick={() => void loadDeliveryAreas()}>{t('أعد المحاولة', 'Retry')}</button>}<label>{t('العنوان بالتفصيل','Full address')}<textarea name="address" required minLength={8} autoComplete="street-address" placeholder={t('الشارع، العمارة، الدور، وعلامة مميزة','Street, building, floor, and a nearby landmark')}/></label><div className="payment">◉ {t('الدفع نقداً عند الاستلام','Cash on delivery')}</div>{<button className="primary" disabled={!orderingOpen || busy || deliveryFee === undefined || (!!user && !account)}>{busy ? t('جاري إرسال الطلب…','Placing order…') : t('تأكيد الطلب','Place order')}</button>}</form></div>}</section>}
-      {view === 'track' && !user && guestOrder && <section className="page"><div className="panel"><h1>{t('تم تأكيد طلبك', 'Your order is confirmed')}</h1><p>{t('رقم الطلب', 'Order number')}: <strong>#{guestOrder.id}</strong></p><p>{t('الإجمالي', 'Total')}: {money(guestOrder.total)}</p><p>{t('الدفع نقداً عند الاستلام. احتفظ برقم الطلب للمتابعة.', 'Cash on delivery. Keep your order number for reference.')}</p><button className="primary" onClick={() => setView('browse')}>{t('اكتشف المطاعم', 'Explore restaurants')}</button></div></section>}
+      {view === 'cart' && <section className="page"><span className="eyebrow">{t('باقي خطوة واحدة','ALMOST AT YOUR DOOR')}</span><h1>{t('سلة طلباتك','Your basket')}</h1>{!cart.length ? <div className="empty"><h2>{t('السلة لسه فاضية','Your basket is empty')}</h2><button className="primary" onClick={() => setView('browse')}>{t('اكتشف المطاعم','Explore restaurants')}</button></div> : <div className="checkout-grid"><div className="panel">{cart.map((line, index) => <div className="cart-line" key={`${line.restaurantId}-${line.menuItemId}`}><div><h3>{line.name}</h3><small>{line.restaurantName}</small><p>{money(line.price * line.quantity)}</p></div><div className="stepper"><button aria-label={t('تقليل الكمية','Decrease quantity')} onClick={() => setCart(cart.flatMap((l, i) => i !== index ? [l] : l.quantity > 1 ? [{ ...l, quantity: l.quantity - 1 }] : []))}>−</button><span>{line.quantity}</span><button aria-label={t('زيادة الكمية','Increase quantity')} onClick={() => setCart(cart.map((l, i) => i === index ? { ...l, quantity: l.quantity + 1 } : l))}>+</button></div></div>)}<div className="total-row"><span>{t('المجموع الفرعي','Subtotal')}</span><strong>{money(subtotal)}</strong></div>{deliveryFee === undefined ? <p className="muted">{t('اختر المنطقة لحساب رسوم التوصيل.', 'Select an area to calculate delivery.')}</p> : <><div className="total-row"><span>{t('رسوم التوصيل', 'Delivery fee')}</span><strong>{money(deliveryFee)}</strong></div><div className="total-row"><span>{t('الإجمالي', 'Total')}</span><strong>{money(subtotal + deliveryFee)}</strong></div></>}</div><form className="panel form" onSubmit={checkout} noValidate={!!checkoutAccessMessage}><h2>{t('بيانات التوصيل','Delivery details')}</h2><label>{t('اسم العميل','Customer name')}<input name="customerName" required maxLength={100} autoComplete="name" defaultValue={account?.displayName || user?.displayName || ''} onChange={event => event.currentTarget.setCustomValidity(event.currentTarget.value.trim() ? '' : t('اسم العميل مطلوب','Customer name is required'))}/></label><label>{t('رقم الموبايل','Phone number')}<input name="phone" type="tel" defaultValue={account?.phoneNumber || user?.phoneNumber || ''} required minLength={10} maxLength={20} pattern="[+0-9 ()-]{10,20}" autoComplete="tel"/></label><label>{t('المنطقة','Area')}<select name="area" required value={deliveryArea} disabled={!deliveryAreas.length || deliveryAreasFailed} onChange={event => setDeliveryArea(event.target.value)}><option value="">{deliveryAreasFailed ? t('تعذر تحميل المناطق', 'Could not load areas') : deliveryAreas.length ? t('اختر المنطقة', 'Select your area') : t('جاري تحميل المناطق…', 'Loading areas…')}</option>{deliveryAreas.map(area => <option key={area.name} value={area.name}>{area.name}: {money(area.fee)}</option>)}</select></label>{deliveryAreasFailed && <button type="button" onClick={() => void loadDeliveryAreas()}>{t('أعد المحاولة', 'Retry')}</button>}<label>{t('العنوان بالتفصيل','Full address')}<textarea name="address" required minLength={8} autoComplete="street-address" placeholder={t('الشارع، العمارة، الدور، وعلامة مميزة','Street, building, floor, and a nearby landmark')}/></label><div className="payment">◉ {t('الدفع نقداً عند الاستلام','Cash on delivery')}</div>{checkoutAttempted && checkoutAccessMessage && <div className="alert" role="alert">{checkoutAccessMessage}{!user && <button type="button" onClick={() => { setRegister(false); setLogin(true); }}>{t('تسجيل الدخول', 'Sign in')}</button>}</div>}<button className="primary" disabled={busy || (!checkoutAccessMessage && (!orderingOpen || deliveryFee === undefined || !account))}>{busy ? t('جاري إرسال الطلب…','Placing order…') : t('تأكيد الطلب','Place order')}</button></form></div>}</section>}
       {view === 'restaurant' && !selected && <section className="page"><button onClick={() => { setSelected(null); setView('browse'); }}>{t('العودة للمطاعم', 'Back to restaurants')}</button>{menuError ? <div className="alert" role="alert">{menuError} <button onClick={() => { setMenuError(''); setMenuRequest(value => value + 1); }}>{t('إعادة المحاولة', 'Retry')}</button></div> : <p role="status">{t('جاري تحميل المنيو…', 'Loading menu…')}</p>}</section>}
       {view === 'restaurant' && selected && <RestaurantPage account={account} actorUid={user?.uid} onLogin={() => setLogin(true)} onRated={async () => { setMenuRequest(value => value + 1); await loadRestaurants(); }} restaurant={selected} cart={cart} t={t} money={money} onBack={() => { setSelected(null); setView('browse'); }} onAdd={item => add(selected, item)} onQuantity={(itemId, delta) => setCart(current => current.flatMap(line => line.restaurantId === selected.id && line.menuItemId === itemId ? line.quantity + delta > 0 ? [{ ...line, quantity: line.quantity + delta }] : [] : [line]))}/>}
       {view === 'delivery' && user && canUseDelivery(account?.role) && <Delivery supervisor={isAdministrator(account?.role)} key={user.uid} t={t} money={money}/>}

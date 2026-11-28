@@ -51,6 +51,13 @@ public class RestaurantWorkspaceController {
     accounts.requireRestaurant(authenticatedUser, id);
     return restaurants.addMenuItem(id, request);
   }
+
+  @PostMapping("/{id}/menu/bulk")
+  @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+  public java.util.List<MenuItem> addItems(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String id, @Valid @RequestBody BulkMenuItemRequest request) {
+    accounts.requireRestaurant(authenticatedUser, id);
+    return restaurants.addMenuItems(id, request.items());
+  }
   @PutMapping("/{id}/menu/{itemId}")
   public MenuItem updateItem(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String id, @PathVariable String itemId, @Valid @RequestBody SaveMenuItemRequest request) {
     accounts.requireRestaurant(authenticatedUser, id);

@@ -22,6 +22,10 @@ public interface RestaurantRepository extends JpaRepository<RestaurantEntity, St
   @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
   @org.springframework.data.jpa.repository.Query("select r from RestaurantEntity r where r.id = :id")
   Optional<RestaurantEntity> findForRating(@org.springframework.data.repository.query.Param("id") String id);
+
+  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+  @org.springframework.data.jpa.repository.Query("select r from RestaurantEntity r where r.id = :id")
+  Optional<RestaurantEntity> findForUpdate(@org.springframework.data.repository.query.Param("id") String id);
   Optional<RestaurantEntity> findByOwnerUid(String ownerUid);
   List<RestaurantEntity> findAllByApprovalStatus(RestaurantApprovalStatus status);
 }

@@ -8,6 +8,25 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class MenuCategoriesTest {
+  @Test void bulkImportCreatesMissingCategoriesAndReusesExistingAliases() {
+    var entities = mock(RestaurantRepository.class);
+    var entity = restaurant("r");
+    when(entities.findForUpdate("r")).thenReturn(Optional.of(entity));
+    var service = new RestaurantService(entities, mock(MenuItemRepository.class), mock(RestaurantCategoryService.class));
+    MenuCategoryCatalog.add(entity, "Beverages", "Drinks");
+
+    var items = service.addMenuItems("r", List.of(
+      new SaveMenuItemRequest("Tea", "", 20, null, "drinks"),
+      new SaveMenuItemRequest("Fries", "", 30, null, " Sides "),
+      new SaveMenuItemRequest("Onion rings", "", 40, null, "sides"),
+      new SaveMenuItemRequest("Daily special", "", 50, null, null)));
+
+    assertEquals("Beverages", items.get(0).category());
+    assertEquals("Sides", items.get(1).category());
+    assertEquals("Sides", items.get(2).category());
+    assertNull(items.get(3).category());
+    assertEquals(List.of("Beverages", "Sides"), MenuCategoryCatalog.list(entity).stream().map(MenuCategoryDefinition::id).toList());
+  }
   private RestaurantEntity restaurant(String id) { return new RestaurantEntity(id, "Kitchen", "food", "New", "30", 0, "restaurant"); }
 
   @Test void savesBilingualCategoriesAndArabicOnlyCategoriesWithoutDuplicates() {

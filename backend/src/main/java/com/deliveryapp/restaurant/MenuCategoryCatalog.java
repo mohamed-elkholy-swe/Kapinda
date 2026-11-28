@@ -26,6 +26,18 @@ public final class MenuCategoryCatalog {
     return RestaurantCategoryService.normalize(category.nameAr()).equals(key)
       || category.nameEn() != null && RestaurantCategoryService.normalize(category.nameEn()).equals(key);
   }
+  static String resolveOrCreate(RestaurantEntity restaurant, String value) {
+    if (value == null || value.isBlank()) return null;
+    String name = value.trim();
+    var definitions = list(restaurant);
+    return definitions.stream().filter(category -> category.id().equals(name)).findFirst()
+      .or(() -> definitions.stream().filter(category -> matches(category, name)).findFirst())
+      .map(MenuCategoryDefinition::id)
+      .orElseGet(() -> {
+        add(restaurant, name, null);
+        return name;
+      });
+  }
   public static void add(RestaurantEntity restaurant, String nameAr, String nameEn) {
     var definitions = list(restaurant);
     var arabic = definitions.stream().filter(c -> matches(c, nameAr)).findFirst();

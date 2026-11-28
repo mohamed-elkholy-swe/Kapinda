@@ -13,6 +13,7 @@ import java.io.FileInputStream;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.slf4j.Logger;
@@ -61,10 +62,7 @@ public class FirebaseAuthenticationFilter extends OncePerRequestFilter {
   @Override
   protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
     throws ServletException, IOException {
-    boolean guestCheckout = "POST".equals(request.getMethod())
-      && "/api/orders".equals(request.getRequestURI())
-      && request.getHeader("Authorization") == null;
-    if (guestCheckout || !requiresAuthentication(request.getRequestURI())) {
+    if (!requiresAuthentication(request.getRequestURI())) {
       chain.doFilter(request, response);
       return;
     }
@@ -84,7 +82,13 @@ public class FirebaseAuthenticationFilter extends OncePerRequestFilter {
       response.sendError(401, "Invalid Firebase token");
       return;
     }
-      request.setAttribute("authenticatedUser", new AuthenticatedUser(token.getUid(), token.getEmail() == null ? "" : token.getEmail()));
+    if (token.getClaims().get("firebase") instanceof Map<?, ?> firebase
+        && "password".equals(firebase.get("sign_in_provider"))
+        && !Boolean.TRUE.equals(token.getClaims().get("email_verified"))) {
+      response.sendError(403, "Verify your email address to continue");
+      return;
+    }
+    request.setAttribute("authenticatedUser", new AuthenticatedUser(token.getUid(), token.getEmail() == null ? "" : token.getEmail()));
       chain.doFilter(request, response);
   }
 

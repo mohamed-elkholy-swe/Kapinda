@@ -91,9 +91,22 @@ public class RestaurantService {
   @Transactional
   public MenuItem addMenuItem(String restaurantId, SaveMenuItemRequest request) {
     RestaurantEntity restaurant = findEntityById(restaurantId);
+    return addMenuItem(restaurant, request, MenuCategoryCatalog.requireCategory(restaurant, request.category()));
+  }
+
+  @Transactional
+  public List<MenuItem> addMenuItems(String restaurantId, List<SaveMenuItemRequest> requests) {
+    RestaurantEntity restaurant = restaurantRepository.findForUpdate(restaurantId)
+      .orElseThrow(() -> new RestaurantNotFoundException(restaurantId));
+    return requests.stream()
+      .map(request -> addMenuItem(restaurant, request, MenuCategoryCatalog.resolveOrCreate(restaurant, request.category())))
+      .toList();
+  }
+
+  private MenuItem addMenuItem(RestaurantEntity restaurant, SaveMenuItemRequest request, String category) {
     MenuItemEntity item = new MenuItemEntity(UUID.randomUUID().toString(), request.name().trim(), (request.description() == null ? "" : request.description().trim()), request.price());
     if (request.photoUrl() != null) item.setPhotoUrl(request.photoUrl().trim());
-    if (request.category() != null) item.setCategory(MenuCategoryCatalog.requireCategory(restaurant, request.category()));
+    if (category != null) item.setCategory(category);
     restaurant.addMenuItem(item);
     return new MenuItem(item.getId(), item.getName(), item.getDescription(), item.getPrice(), item.getPhotoUrl(), item.getCategory(), item.isActive());
   }

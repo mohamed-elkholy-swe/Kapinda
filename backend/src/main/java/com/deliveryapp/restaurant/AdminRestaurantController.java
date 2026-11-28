@@ -76,6 +76,13 @@ public class AdminRestaurantController {
     return restaurantService.addMenuItem(restaurantId, request);
   }
 
+  @PostMapping("/{restaurantId}/menu/bulk")
+  @ResponseStatus(HttpStatus.CREATED)
+  public java.util.List<MenuItem> addMenuItems(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String restaurantId, @Valid @RequestBody BulkMenuItemRequest request) {
+    requireAdmin(authenticatedUser);
+    return restaurantService.addMenuItems(restaurantId, request.items());
+  }
+
   @PutMapping("/{restaurantId}/menu/{itemId}")
   public MenuItem updateMenuItem(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String restaurantId, @PathVariable String itemId, @Valid @RequestBody SaveMenuItemRequest request) {
     requireAdmin(authenticatedUser);

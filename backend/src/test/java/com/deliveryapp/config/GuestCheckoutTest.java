@@ -17,7 +17,7 @@ class GuestCheckoutTest {
   private final FirebaseAuthenticationFilter filter = new FirebaseAuthenticationFilter("", "");
 
   @Test
-  void guestCanSubmitAValidatedOrderWithoutFirebase() throws Exception {
+  void guestCannotSubmitAnOrder() throws Exception {
     OrderService orders = mock(OrderService.class);
     AccountService accounts = mock(AccountService.class);
     MockMvc mvc = MockMvcBuilders.standaloneSetup(new OrderController(orders, accounts))
@@ -25,11 +25,11 @@ class GuestCheckoutTest {
     mvc.perform(post("/api/orders").contentType("application/json").content("""
       {"customerName":"Ahmed Ali","customerPhone":"01012345678","customerAddress":"Street 12, floor 2","area":"Central",
        "items":[{"restaurantId":"1","menuItemId":"2","quantity":1}]}
-      """)).andExpect(status().isCreated());
-    verify(orders).create(isNull(), any(CreateOrderRequest.class));
+      """)).andExpect(status().isServiceUnavailable());
+    verifyNoInteractions(orders);
     verifyNoInteractions(accounts);
     mvc.perform(post("/api/orders").contentType("application/json").content("{}"))
-      .andExpect(status().isBadRequest());
+      .andExpect(status().isServiceUnavailable());
   }
 
   @Test

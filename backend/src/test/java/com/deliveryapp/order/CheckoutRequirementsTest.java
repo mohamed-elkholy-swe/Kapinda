@@ -28,10 +28,10 @@ class CheckoutRequirementsTest {
       String response = geoapify
         ? "{\"features\":[{\"properties\":{\"distance\":%s}}]}"
         : "{\"routes\":[{\"distance\":%s}]}";
-      var boundary = DeliveryRouting.readQuote(json.readTree(response.formatted("6500")), geoapify);
-      assertEquals(6.5, boundary.kilometers());
+      var boundary = DeliveryRouting.readQuote(json.readTree(response.formatted("7000")), geoapify);
+      assertEquals(7.0, boundary.kilometers());
       assertEquals(45, boundary.fee());
-      var beyond = json.readTree(response.formatted("6500.1"));
+      var beyond = json.readTree(response.formatted("7000.1"));
       var error = assertThrows(org.springframework.web.server.ResponseStatusException.class,
         () -> DeliveryRouting.readQuote(beyond, geoapify));
       assertEquals(422, error.getStatusCode().value());

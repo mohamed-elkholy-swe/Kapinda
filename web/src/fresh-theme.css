@@ -187,4 +187,9 @@ main { min-width: 0; }
 
 @media (max-width: 600px) {
   .header-actions > .courier-header-action { display: none; }
+  .admin-mobile-nav button {
+    flex-basis: auto;
+    min-height: 44px;
+    align-content: center;
+  }
 }

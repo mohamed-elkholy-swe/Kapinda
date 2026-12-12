@@ -820,7 +820,13 @@ if (view === 'admin') setView('browse'); else {
         setAdminSection(section);
         setView('admin');
       }}
-    ><Icon name={icon} /><span>{label}</span></button>)}</nav> : <><nav className="mobile-bottom-nav" aria-label={t('التنقل السريع', 'Quick navigation')}><button className={view === 'browse' ? 'active' : ''} onClick={() => setView('browse')}><Icon name="home" /><span>{t('الرئيسية', 'Home')}</span></button>{isRestaurant ? <button
+    ><Icon name={icon} /><span>{label}</span></button>)}
+      <button
+        className={view === 'profile' ? 'active' : ''}
+        aria-current={view === 'profile' ? 'page' : undefined}
+        onClick={() => setView('profile')}
+      ><Icon name="user" /><span>{t('حسابي', 'Account')}</span></button>
+    </nav> : <><nav className="mobile-bottom-nav" aria-label={t('التنقل السريع', 'Quick navigation')}><button className={view === 'browse' ? 'active' : ''} onClick={() => setView('browse')}><Icon name="home" /><span>{t('الرئيسية', 'Home')}</span></button>{isRestaurant ? <button
       className={view === 'workspace' ? 'active' : ''}
       onClick={() => setView('workspace')}
     ><Icon name="food" /><span>{t('مطاعمي', 'My restaurants')}</span></button> : <button onClick={() => {

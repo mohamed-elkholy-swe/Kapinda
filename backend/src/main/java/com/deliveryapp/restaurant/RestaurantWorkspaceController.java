@@ -10,7 +10,10 @@ import org.springframework.web.bind.annotation.*;
 public class RestaurantWorkspaceController {
   private final AccountService accounts;
   private final RestaurantService restaurants;
-  public RestaurantWorkspaceController(AccountService accounts, RestaurantService restaurants) { this.accounts = accounts; this.restaurants = restaurants; }
+  public RestaurantWorkspaceController(AccountService accounts, RestaurantService restaurants) {
+    this.accounts = accounts;
+    this.restaurants = restaurants;
+  }
   @PutMapping("/{restaurantId}/active")
   public Restaurant setActive(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String restaurantId, @Valid @RequestBody SetActiveRequest request) {
     accounts.requireRestaurant(authenticatedUser, restaurantId);
@@ -44,11 +47,13 @@ public class RestaurantWorkspaceController {
   @PutMapping("/{id}")
   public Restaurant update(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String id, @Valid @RequestBody SaveRestaurantRequest request) {
     accounts.requireRestaurant(authenticatedUser, id);
+    if (request.priority() != null) accounts.requireRole(authenticatedUser, AccountRole.ADMIN);
     return restaurants.update(id, request);
   }
   @PostMapping("/{id}/menu")
   public MenuItem addItem(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String id, @Valid @RequestBody SaveMenuItemRequest request) {
     accounts.requireRestaurant(authenticatedUser, id);
+    request.validateEditorFields();
     return restaurants.addMenuItem(id, request);
   }
 
@@ -61,6 +66,7 @@ public class RestaurantWorkspaceController {
   @PutMapping("/{id}/menu/{itemId}")
   public MenuItem updateItem(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String id, @PathVariable String itemId, @Valid @RequestBody SaveMenuItemRequest request) {
     accounts.requireRestaurant(authenticatedUser, id);
+    request.validateEditorFields();
     return restaurants.updateMenuItem(id, itemId, request);
   }
   @DeleteMapping("/{id}/menu/{itemId}")

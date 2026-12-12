@@ -1,3 +1,5 @@
+import EditorButton from './EditorButton';
+import Icon from './Icon';
 import { menuCategoryLabel } from './menuCategories';
 import { useId, useState, type ReactNode } from 'react';
 import type { MenuItem, Restaurant } from './types';
@@ -8,8 +10,14 @@ export default function MenuCategory({ title, count, children, action }: { title
   const [expanded, setExpanded] = useState(true);
   const id = useId();
   return <section className="menu-category-section">
-    <div className="menu-category-heading"><h3 className="menu-category-title"><button type="button" className="menu-category-toggle" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>
-      <span>{title} <small className="count-pill">{count}</small></span><span aria-hidden="true">{expanded ? '−' : '+'}</span>
+    <div className="menu-category-heading"><h3 className="menu-category-title"><button
+      type="button"
+      className="menu-category-toggle"
+      aria-expanded={expanded}
+      aria-controls={id}
+      onClick={() => setExpanded(value => !value)}
+    >
+      <span className="menu-category-label"><span>{title}</span><small className="count-pill">{count}</small></span><span aria-hidden="true" className="menu-collapse-icon"><Icon name="chevron" size={19} /></span>
     </button></h3>{action}</div>
     <div id={id} hidden={!expanded}>{expanded && children}</div>
   </section>;
@@ -39,8 +47,12 @@ export function ManagedMenuCategories({ restaurant, t, renderItem, endpoint, onD
 
   return <>{error && <p role="alert" className="alert">{error}</p>}{categories.map(category => {
     const items = restaurant.menu.filter(item => (item.category?.trim() || '') === category);
-    return <MenuCategory key={JSON.stringify([restaurant.id, category, items.length])} title={category ? menuCategoryLabel(category, restaurant, t) : t('أصناف أخرى', 'Other items')} count={items.length}
-      action={category && <button type="button" className="danger" disabled={deleting} onClick={() => void remove(category)}>{t('حذف القسم', 'Delete category')}</button>}>
+    return <MenuCategory
+      key={JSON.stringify([restaurant.id, category])}
+      title={category ? menuCategoryLabel(category, restaurant, t) : t('أصناف أخرى', 'Other items')}
+      count={items.length}
+      action={category && <EditorButton icon="trash" className="danger" label={t('حذف القسم', 'Delete category')} disabled={deleting} onClick={() => void remove(category)} />}
+    >
       {items.length ? <div className="dish-grid managed-dish-grid">{items.map(renderItem)}</div> : <p className="muted">{t('لا توجد أصناف في هذا القسم بعد.', 'No dishes in this category yet.')}</p>}
     </MenuCategory>;
   })}</>;

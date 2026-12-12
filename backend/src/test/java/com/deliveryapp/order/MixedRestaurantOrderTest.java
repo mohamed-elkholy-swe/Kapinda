@@ -20,10 +20,13 @@ class MixedRestaurantOrderTest {
   @Test void collectionWaitsForEveryKitchenAndNotificationsTrackOverallProgress() {
     var repository=mock(OrderRepository.class);
     var service=new OrderService(mock(RestaurantService.class),repository,mock(AccountRepository.class),mock(DeliveryAreaRepository.class));
-    var notifications=mock(NotificationService.class); service.setNotifications(notifications);
-    var order=order(OrderStatus.PLACED); when(repository.lockById(1L)).thenReturn(Optional.of(order));
+    var notifications=mock(NotificationService.class);
+    service.setNotifications(notifications);
+    var order=order(OrderStatus.PLACED);
+    when(repository.lockById(1L)).thenReturn(Optional.of(order));
     var delivery=new DeliveryService(repository,service);
-    for (var next : new OrderStatus[]{OrderStatus.ACCEPTED,OrderStatus.PREPARING,OrderStatus.READY}) {
+    for (var next : new OrderStatus[]{
+      OrderStatus.ACCEPTED,OrderStatus.PREPARING,OrderStatus.READY}) {
       service.updateRestaurantStatus(order,"a",next,"staff-a");
       assertEquals(next,order.getItems().get(0).getRestaurantStatus());
       assertEquals(next,order.getItems().get(1).getRestaurantStatus());
@@ -31,12 +34,14 @@ class MixedRestaurantOrderTest {
       assertThrows(IllegalArgumentException.class,()->delivery.claim("courier",1L));
     }
     verifyNoInteractions(notifications);
-    for (var next : new OrderStatus[]{OrderStatus.ACCEPTED,OrderStatus.PREPARING,OrderStatus.READY}) {
+    for (var next : new OrderStatus[]{
+      OrderStatus.ACCEPTED,OrderStatus.PREPARING,OrderStatus.READY}) {
       service.updateRestaurantStatus(order,"b",next,"staff-b");
       assertEquals(next,order.getStatus());
     }
     verify(notifications,times(3)).record(order,"staff-b");
-    delivery.claim("courier",1L); delivery.update("courier",1L,OrderStatus.OUT_FOR_DELIVERY);
+    delivery.claim("courier",1L);
+    delivery.update("courier",1L,OrderStatus.OUT_FOR_DELIVERY);
     assertThrows(IllegalArgumentException.class,()->order.updateRestaurantStatus("a",OrderStatus.PREPARING));
     delivery.update("courier",1L,OrderStatus.DELIVERED);
     assertEquals(OrderStatus.DELIVERED,order.getStatus());

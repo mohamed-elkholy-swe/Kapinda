@@ -8,9 +8,11 @@ function saved(): Registration | null {
 }
 let pending: Promise<unknown> = Promise.resolve();
 function serialize<T>(task: () => Promise<T>): Promise<T> {
-  const next = pending.then(task, task); pending = next.catch(() => {}); return next;
+  const next = pending.then(task, task); pending = next.catch(() => { }); return next;
 }
-export function pushEnabled(uid: string) { return 'Notification' in window && saved()?.uid === uid && Notification.permission === 'granted'; }
+export function pushEnabled(uid: string) {
+  return 'Notification' in window && saved()?.uid === uid && Notification.permission === 'granted';
+}
 export async function pushSupported() {
   if (!window.isSecureContext || !('Notification' in window) || !('serviceWorker' in navigator)) return false;
   return (await import('firebase/messaging')).isSupported();

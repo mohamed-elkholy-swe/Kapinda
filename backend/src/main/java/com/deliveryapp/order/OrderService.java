@@ -12,12 +12,33 @@ import org.springframework.transaction.annotation.Transactional;
 public class OrderService {
   private com.deliveryapp.notification.NotificationService notifications;
   @org.springframework.beans.factory.annotation.Autowired
-  public void setNotifications(com.deliveryapp.notification.NotificationService notifications) { this.notifications=notifications; }
-  private void notifyOrder(OrderEntity order, String actorUid) { if(notifications!=null) notifications.record(order, actorUid); }
+  public void setNotifications(com.deliveryapp.notification.NotificationService notifications) {
+    this.notifications=notifications;
+  }
+  private void notifyOrder(OrderEntity order, String actorUid) {
+    if(notifications!=null) notifications.record(order, actorUid);
+  }
 
   private final RestaurantService restaurantService;
   private final OrderRepository orderRepository;
   private final com.deliveryapp.account.AccountRepository accounts;
+
+  private DeliveryRouting deliveryRouting;
+  private DiscountCodes discounts;
+
+  @org.springframework.beans.factory.annotation.Autowired
+  void setDiscountCodes(DiscountCodes discounts) {
+    this.discounts = discounts;
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
+  void setDeliveryRouting(DeliveryRouting deliveryRouting) {
+    this.deliveryRouting = deliveryRouting;
+  }
+
+  DeliveryRouting.Quote quote(DeliveryRouting.Request request) {
+    return deliveryRouting.quote(request.restaurantIds(), request.destination());
+  }
 
   private final DeliveryAreaRepository deliveryAreas;
   private final java.time.Clock clock;
@@ -42,8 +63,14 @@ public class OrderService {
       throw new IllegalArgumentException("اسم العميل مطلوب / Customer name is required");
     if (request.customerName().length() > 100)
       throw new IllegalArgumentException("الاسم يجب ألا يتجاوز ١٠٠ حرف / Name must not exceed 100 characters");
-    var area = deliveryAreas.findByName(request.area().trim())
+    if (request.destination() == null && deliveryRouting != null && deliveryRouting.configured()) {
+      throw new IllegalArgumentException("Choose a delivery location on the map. / حدد موقع التوصيل على الخريطة.");
+    }
+    var area = request.destination() != null ? null : deliveryAreas.findByName(request.area() == null ? "" : request.area().trim())
       .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Select a supported delivery area"));
+    if (area != null && (request.customerAddress() == null || request.customerAddress().strip().length() < 8)) {
+      throw new IllegalArgumentException("Enter the full delivery address.");
+    }
     List<OrderItemEntity> orderItems = new ArrayList<>();
 
     for (CreateOrderItemRequest requestItem : request.items()) {
@@ -53,32 +80,67 @@ public class OrderService {
         throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
           "This restaurant or item is currently inactive. Please update your basket.");
       }
-      int lineTotal = menuItem.getPrice() * requestItem.quantity();
+      if (!com.deliveryapp.restaurant.StoreHours.isOpen(restaurant.getDetails(), clock)) {
+        throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Restaurant is currently closed. / المطعم مغلق حالياً.");
+      }
+      if (requestItem.quantity() < 1 || requestItem.quantity() > 100) throw new IllegalArgumentException("Quantity must be between 1 and 100");
+      var configuration = ProductConfiguration.price(menuItem.getOptions(), requestItem.selections());
+      int unitPrice = menuItem.configuredPrice(java.time.LocalDate.now(clock.withZone(java.time.ZoneId.of("Africa/Cairo"))), configuration.extra(), configuration.sizePrice());
+      if (requestItem.expectedPrice() != null && requestItem.expectedPrice() != unitPrice) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Price changed. Please remove and re-add the item to review the current price. / تغير السعر، احذف المنتج وأضفه مرة أخرى لمراجعة السعر الحالي.");
+      int lineTotal = Math.multiplyExact(unitPrice, requestItem.quantity());
 
-      orderItems.add(new OrderItemEntity(
+      var line = new OrderItemEntity(
         restaurant.getId(),
         restaurant.getName(),
         menuItem.getId(),
         menuItem.getName(),
         requestItem.quantity(),
-        menuItem.getPrice(),
+        unitPrice,
         lineTotal
-      ));
+      );
+      line.setSelectedOptions(configuration.summary());
+      orderItems.add(line);
     }
 
-    int subtotal = orderItems.stream().mapToInt(OrderItemEntity::getLineTotal).sum();
+    int subtotal = orderItems.stream().mapToInt(OrderItemEntity::getLineTotal).reduce(0, Math::addExact);
+    int deliveryFee = area != null ? area.getFee() : deliveryRouting.quote(
+      orderItems.stream().map(OrderItemEntity::getRestaurantId).toList(), request.destination()).fee();
+    if (area == null && !java.util.Objects.equals(request.expectedDeliveryFee(), deliveryFee)) {
+      throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+        "The delivery fee has changed. Review the new fee and try again. / تغيرت رسوم التوصيل. راجع الرسوم الجديدة وحاول مرة أخرى.");
+    }
+    DiscountCodes.Preview discount = null;
+    if (request.discountCode() != null && !request.discountCode().isBlank()) {
+      if (customerUid == null) throw new SecurityException("Sign in to use a discount code.");
+      discount = discounts.redeem(request.discountCode(),
+        orderItems.stream().map(OrderItemEntity::getRestaurantId).distinct().toList(),
+        subtotal, request.expectedDiscount(), java.time.LocalDate.now(clock.withZone(java.time.ZoneId.of("Africa/Cairo"))));
+    }
     OrderEntity order = new OrderEntity(
       OrderStatus.PLACED,
       customerUid,
       request.customerPhone(),
-      request.customerAddress(),
-      area.getName(),
+      request.customerAddress() == null ? "" : request.customerAddress().strip(),
+      area == null ? "" : area.getName(),
       subtotal,
-      area.getFee(),
-      subtotal + area.getFee(),
+      deliveryFee,
+      Math.addExact(subtotal - (discount == null ? 0 : discount.amount()), deliveryFee),
       clock.instant()
     );
+    if (discount != null) order.setDiscountCode(discount.code());
 
+    String notes = request.notes() == null ? "" : request.notes().strip();
+    if (request.destination() != null) {
+      var pin = request.destination();
+      String latitude = String.format(java.util.Locale.ROOT, "%.6f", pin.latitude());
+      String longitude = String.format(java.util.Locale.ROOT, "%.6f", pin.longitude());
+      String map = "Map: https://www.openstreetmap.org/?mlat=" + latitude + "&mlon=" + longitude
+        + "#map=17/" + latitude + "/" + longitude;
+      notes = notes.isEmpty() ? map : notes + "\n" + map;
+    }
+    if (notes.length() > 1000) throw new IllegalArgumentException("Order notes must not exceed 1000 characters");
+    order.setNotes(notes.isEmpty() ? null : notes);
+    order.setLocationNotes(request.locationNotes());
     order.setCustomerName(request.customerName().strip());
     orderItems.forEach(order::addItem);
     OrderEntity saved=orderRepository.save(order);
@@ -136,7 +198,7 @@ public class OrderService {
           item.getQuantity(),
           item.getUnitPrice(),
           item.getLineTotal(),
-          item.getRestaurantStatus()
+          item.getRestaurantStatus(), item.getSelectedOptions()
         ))
         .toList(),
       order.getSubtotal(),
@@ -147,7 +209,7 @@ public class OrderService {
       customerName(order),
       order.getDeliveryPersonUid() != null,
       courier.map(com.deliveryapp.account.AccountEntity::getDisplayName).map(String::trim).orElse(""),
-      courier.map(com.deliveryapp.account.AccountEntity::getPhoneNumber).map(String::trim).orElse("")
+      courier.map(com.deliveryapp.account.AccountEntity::getPhoneNumber).map(String::trim).orElse(""), order.getNotes(), order.getLocationNotes(), order.getDiscountCode()
     );
   }
 

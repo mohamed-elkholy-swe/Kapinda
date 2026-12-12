@@ -13,7 +13,9 @@ public class RestaurantCategoryService {
   public record Category(String id, String nameAr, String nameEn) {}
   public record SaveCategory(@NotBlank @Size(max = 100) String nameAr, @Size(max = 100) String nameEn) {}
   private final RestaurantCategoryRepository repository;
-  public RestaurantCategoryService(RestaurantCategoryRepository repository) { this.repository = repository; }
+  public RestaurantCategoryService(RestaurantCategoryRepository repository) {
+    this.repository = repository;
+  }
 
   public static String normalize(String value) {
     return Normalizer.normalize(value == null ? "" : value, Normalizer.Form.NFKC)
@@ -32,13 +34,20 @@ public class RestaurantCategoryService {
   }
   private static String[] names(String key, String original) {
     return switch (key) {
-      case "pizza" -> new String[]{"بيتزا", "Pizza"};
-      case "burger" -> new String[]{"برجر", "Burgers"};
-      case "dessert" -> new String[]{"حلويات", "Desserts"};
-      case "grill" -> new String[]{"مشويات", "Grills"};
-      case "chicken" -> new String[]{"دجاج", "Chicken"};
-      case "egyptian" -> new String[]{"أكل مصري", "Egyptian"};
-      default -> new String[]{original.trim(), null};
+      case "pizza" -> new String[]{
+        "بيتزا", "Pizza"};
+      case "burger" -> new String[]{
+        "برجر", "Burgers"};
+      case "dessert" -> new String[]{
+        "حلويات", "Desserts"};
+      case "grill" -> new String[]{
+        "مشويات", "Grills"};
+      case "chicken" -> new String[]{
+        "دجاج", "Chicken"};
+      case "egyptian" -> new String[]{
+        "أكل مصري", "Egyptian"};
+      default -> new String[]{
+        original.trim(), null};
     };
   }
   private Optional<RestaurantCategoryEntity> find(String value) {
@@ -46,9 +55,13 @@ public class RestaurantCategoryService {
     var key = normalize(value);
     return repository.findById(canonical(value)).or(() -> repository.findByNameArKeyOrNameEnKey(key, key));
   }
-  private Category response(RestaurantCategoryEntity entity) { return new Category(entity.getId(), entity.getNameAr(), entity.getNameEn()); }
+  private Category response(RestaurantCategoryEntity entity) {
+    return new Category(entity.getId(), entity.getNameAr(), entity.getNameEn());
+  }
   @Transactional(readOnly = true)
-  public List<Category> list() { return repository.findAll().stream().sorted(Comparator.comparing(RestaurantCategoryEntity::getNameAr)).map(this::response).toList(); }
+  public List<Category> list() {
+    return repository.findAll().stream().sorted(Comparator.comparing(RestaurantCategoryEntity::getNameAr)).map(this::response).toList();
+  }
   @Transactional(readOnly = true)
   public String requireId(String value) {
     return find(value).map(RestaurantCategoryEntity::getId).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a saved restaurant category"));

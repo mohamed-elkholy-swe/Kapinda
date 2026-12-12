@@ -8,7 +8,12 @@ export const auth = firebaseApp ? getAuth(firebaseApp) : null;
 diagnostic(auth ? 'auth.config.ready' : 'auth.config.missing');
 export async function api<T>(path: string, init: RequestInit = {}, protectedRequest = false): Promise<T> {
   const started = performance.now();
-  const request = { method: (init.method || 'GET').toUpperCase(), path: path.split('?')[0] };
+  const request = {
+    method: (init.method || 'GET').toUpperCase(),
+    hasBody: init.body != null,
+    hasQuery: path.includes('?'),
+    protectedRequest,
+  };
   diagnostic('api.started', request);
   const headers = new Headers(init.headers);
   if (init.body) headers.set('Content-Type', 'application/json');
@@ -29,10 +34,19 @@ export async function api<T>(path: string, init: RequestInit = {}, protectedRequ
       const body = await response.json().catch(() => null);
       throw new Error(body?.message || body?.error || (response.status >= 500 ? 'الخدمة غير متاحة حالياً. حاول مرة أخرى. / Service unavailable. Please try again.' : `Request failed (${response.status}) / تعذر إتمام الطلب`));
     }
-    const result = response.status === 204 ? undefined as T : await response.json();
+    const result: unknown = response.status === 204 ? undefined : await response.json();
     if (protectedRequest && auth?.currentUser?.uid !== principal?.uid) throw new Error('Account changed. Please try again. / تم تغيير الحساب. حاول مرة أخرى.');
-    diagnostic('api.succeeded', { ...request, status, elapsedMs: performance.now() - started });
-    return result;
+    const resultType = result === undefined ? 'empty'
+      : result === null ? 'null'
+        : Array.isArray(result) ? 'array'
+          : typeof result === 'object' ? 'object' : 'scalar';
+    diagnostic('api.succeeded', {
+      ...request,
+      status,
+      result: resultType,
+      elapsedMs: performance.now() - started,
+    });
+    return result as T;
   } catch (error) {
     diagnostic('api.failed', { ...request, status, code: errorCode(error), elapsedMs: performance.now() - started });
     if (error instanceof DOMException && error.name === 'AbortError') throw new Error('Connection timed out / انتهت مهلة الاتصال');

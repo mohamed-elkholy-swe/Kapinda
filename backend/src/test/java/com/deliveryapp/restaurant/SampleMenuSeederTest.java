@@ -30,7 +30,8 @@ class SampleMenuSeederTest {
     var repository=mock(RestaurantRepository.class);
     var restaurant=new RestaurantEntity("custom", "Custom", "grill", "4", "30", 0, "grill");
     var item=new MenuItemEntity("custom-item", "Custom dish", "Original", 99);
-    item.setCategory("My category"); item.setPhotoUrl("https://example.com/custom.jpg");
+    item.setCategory("My category");
+    item.setPhotoUrl("https://example.com/custom.jpg");
     restaurant.addMenuItem(item);
     when(repository.findAll()).thenReturn(List.of(restaurant));
     new SampleMenuSeeder(repository).run();

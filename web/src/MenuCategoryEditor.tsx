@@ -1,3 +1,4 @@
+import EditorButton from './EditorButton';
 import { useState } from 'react';
 import { api } from './api';
 import { menuCategoryDefinitions, menuCategoryKey } from './menuCategories';
@@ -31,16 +32,20 @@ export default function MenuCategoryEditor({ t, restaurant, initialCategory, end
   }
   return <div className="menu-category-editor">
     {!createOnly && <label>{t('قسم المنيو (اختياري)', 'Menu category (optional)')}
-      <select name="category" value={categories.some(c => c.id === category) ? category : ''} onChange={e => setCategory(e.target.value)}>
+      <select
+        name="category"
+        value={categories.some(c => c.id === category) ? category : ''}
+        onChange={e => setCategory(e.target.value)}
+      >
         <option value="">{t('إضافة مباشرة بدون قسم', 'Add directly without a category')}</option>
         {categories.map(value => <option key={value.id} value={value.id}>{t(value.nameAr, value.nameEn || value.nameAr)}</option>)}
       </select>
     </label>}
-    <button type="button" disabled={busy} aria-expanded={adding} onClick={() => setAdding(value => !value)}>{adding ? t('إلغاء إضافة القسم', 'Cancel new category') : t('إضافة قسم جديد', 'Add new category')}</button>
+    <EditorButton icon={adding ? "close" : "plus"} label={adding ? t('إلغاء إضافة القسم', 'Cancel new category') : t('إضافة قسم جديد', 'Add new category')} disabled={busy} aria-expanded={adding} onClick={() => setAdding(value => !value)} />
     {adding && <fieldset className="new-restaurant-category" disabled={busy}><legend>{t('قسم جديد', 'New menu category')}</legend>
-      <label>{t('الاسم بالعربية (مطلوب)', 'Arabic name (required)')}<input value={name} maxLength={100} dir="rtl" onChange={e => setName(e.target.value)}/></label>
-      <label>{t('الاسم بالإنجليزية (اختياري)', 'English name (optional)')}<input value={nameEn} maxLength={100} dir="ltr" onChange={e => setNameEn(e.target.value)}/></label>
-      <button type="button" aria-busy={busy} disabled={busy || !name.trim()} onClick={() => void addCategory()}>{busy ? t('جاري الحفظ…', 'Saving…') : t('إضافة القسم', 'Add category')}</button>
+      <label>{t('الاسم بالعربية (مطلوب)', 'Arabic name (required)')}<input value={name} maxLength={100} dir="rtl" onChange={e => setName(e.target.value)} /></label>
+      <label>{t('الاسم بالإنجليزية (اختياري)', 'English name (optional)')}<input value={nameEn} maxLength={100} dir="ltr" onChange={e => setNameEn(e.target.value)} /></label>
+      <EditorButton icon="save" label={busy ? t('جاري الحفظ…', 'Saving…') : t('إضافة القسم', 'Add category')} aria-busy={busy} disabled={busy || !name.trim()} onClick={() => void addCategory()} />
     </fieldset>}
     {error && <p className="alert" role="alert">{error}</p>}
   </div>;

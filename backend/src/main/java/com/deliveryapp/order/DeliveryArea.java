@@ -19,9 +19,15 @@ public class DeliveryArea {
 
   protected DeliveryArea() {}
 
-  public int getId() { return id; }
-  public String getName() { return name; }
-  public int getFee() { return fee; }
+  public int getId() {
+    return id;
+  }
+  public String getName() {
+    return name;
+  }
+  public int getFee() {
+    return fee;
+  }
 
   void update(String name, int fee) {
     this.name = name;

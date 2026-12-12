@@ -10,10 +10,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class RoleSchemaUpgrade implements ApplicationRunner {
   private final JdbcTemplate jdbc;
-  public RoleSchemaUpgrade(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+  public RoleSchemaUpgrade(JdbcTemplate jdbc) {
+    this.jdbc = jdbc;
+  }
   @Override @Transactional
   public void run(ApplicationArguments args) {
     jdbc.execute("ALTER TABLE app_users DROP CONSTRAINT IF EXISTS app_users_role_check");
     jdbc.execute("ALTER TABLE app_users ADD CONSTRAINT app_users_role_check CHECK (role IN ('CUSTOMER', 'ADMIN', 'SUB_ADMIN', 'DELIVERY', 'RESTAURANT'))");
+    jdbc.execute("ALTER TABLE app_users DROP CONSTRAINT IF EXISTS app_users_status_check");
+    jdbc.execute("ALTER TABLE app_users ADD CONSTRAINT app_users_status_check CHECK (status IN ('ACTIVE', 'PENDING', 'REJECTED', 'REMOVED'))");
   }
 }

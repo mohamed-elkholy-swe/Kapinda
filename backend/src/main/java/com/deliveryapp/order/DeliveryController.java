@@ -9,7 +9,10 @@ import org.springframework.web.bind.annotation.*;
 public class DeliveryController {
   private final AccountService accounts;
   private final DeliveryService delivery;
-  public DeliveryController(AccountService accounts, DeliveryService delivery) { this.accounts = accounts; this.delivery = delivery; }
+  public DeliveryController(AccountService accounts, DeliveryService delivery) {
+    this.accounts = accounts;
+    this.delivery = delivery;
+  }
   @GetMapping
   public List<DeliveryService.Task> list(@RequestAttribute AuthenticatedUser authenticatedUser) {
     var account = accounts.requireRole(authenticatedUser, AccountRole.DELIVERY);
@@ -23,7 +26,12 @@ public class DeliveryController {
   @PostMapping("/{id}/claim")
   @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
   public void claim(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable Long id) {
-    accounts.requireRole(authenticatedUser, AccountRole.DELIVERY);
+    var account = accounts.requireRole(authenticatedUser, AccountRole.DELIVERY);
+    if (account.getRole() == AccountRole.DELIVERY
+        && (account.getDisplayName() == null || account.getDisplayName().isBlank()
+          || account.getPhoneNumber() == null || account.getPhoneNumber().replaceAll("[^0-9]", "").length() < 10)) {
+      throw new IllegalArgumentException("Complete your name and phone number before taking an order.");
+    }
     delivery.claim(authenticatedUser.uid(), id);
   }
   @PutMapping("/{id}/status")

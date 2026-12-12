@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import type { Account, Restaurant } from './types';
@@ -21,7 +22,14 @@ export default function RestaurantRating({ restaurant, account, t, onLogin, onRa
     let cancelled = false;
     setLoading(true); setError('');
     api<{ myRating?: number; feedback?: string }>(`/account/restaurant-ratings/${restaurant.id}`, {}, true)
-      .then(result => { if (!cancelled) { setFeedback(result.feedback || ''); setSavedFeedback(result.feedback || ''); setStars(result.myRating || 0); setSaved(result.myRating || 0); } })
+      .then(result => {
+        if (!cancelled) {
+          setFeedback(result.feedback || '');
+          setSavedFeedback(result.feedback || '');
+          setStars(result.myRating || 0);
+          setSaved(result.myRating || 0);
+        }
+      })
       .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load rating'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -38,7 +46,9 @@ export default function RestaurantRating({ restaurant, account, t, onLogin, onRa
       setBusy(false); return;
     }
     try { await onRated(); }
-    catch { setError(t('تم حفظ تقييمك. أعد تحميل الصفحة لتحديث المتوسط.', 'Your rating was saved. Reload to refresh the average.')); }
+    catch {
+      setError(t('تم حفظ تقييمك. أعد تحميل الصفحة لتحديث المتوسط.', 'Your rating was saved. Reload to refresh the average.'));
+    }
     finally { setBusy(false); }
   }
   return <section className="panel restaurant-rating" aria-label={t('تقييم المطعم', 'Restaurant rating')}>
@@ -47,11 +57,35 @@ export default function RestaurantRating({ restaurant, account, t, onLogin, onRa
       <fieldset disabled={loading || busy} className="rating-stars">
         <legend>{saved ? t('تعديل تقييمك', 'Update your rating') : t('اختار من نجمة إلى خمس نجوم', 'Choose one to five stars')}</legend>
         <div dir="ltr">{[1, 2, 3, 4, 5].map(value => <label key={value} className={value <= stars ? 'selected' : ''}>
-          <input type="radio" name={`rating-${restaurant.id}`} value={value} checked={stars === value} onChange={() => { setStars(value); setNotice(''); }} aria-label={`${value} ${t('من ٥ نجوم', 'out of 5 stars')}`}/><span aria-hidden="true">★</span>
+          <input
+            type="radio"
+            name={`rating-${restaurant.id}`}
+            value={value}
+            checked={stars === value}
+            onChange={() => {
+              setStars(value);
+              setNotice('');
+            }}
+            aria-label={`${value} ${t('من ٥ نجوم', 'out of 5 stars')}`}
+          /><Icon name="star" size={27} />
         </label>)}</div>
       </fieldset>
-      <p className="muted">{t('سيظهر تقييمك وتعليقك للجميع باسم عميل.', 'Your rating and comment will be visible to everyone as Customer.')}</p><label>{t('شاركنا رأيك', 'Share your feedback')}<textarea value={feedback} maxLength={2000} disabled={loading || busy} onChange={e => { setFeedback(e.target.value); setNotice(''); }} placeholder={t('كيف كانت تجربتك؟', 'How was your experience?')}/></label>
-      <button type="button" className="primary" disabled={loading || busy || !stars || (stars === saved && feedback === savedFeedback)} onClick={() => void save()}>{busy ? t('جاري الحفظ…', 'Saving…') : t('حفظ التقييم', 'Save feedback')}</button>
+      <p className="muted">{t('سيظهر تقييمك وتعليقك للجميع باسم عميل.', 'Your rating and comment will be visible to everyone as Customer.')}</p><label>{t('شاركنا رأيك', 'Share your feedback')}<textarea
+        value={feedback}
+        maxLength={2000}
+        disabled={loading || busy}
+        onChange={e => {
+          setFeedback(e.target.value);
+          setNotice('');
+        }}
+        placeholder={t('كيف كانت تجربتك؟', 'How was your experience?')}
+      /></label>
+      <button
+        type="button"
+        className="primary"
+        disabled={loading || busy || !stars || (stars === saved && feedback === savedFeedback)}
+        onClick={() => void save()}
+      >{busy ? t('جاري الحفظ…', 'Saving…') : t('حفظ التقييم', 'Save feedback')}</button>
     </>}
     {notice && <p className="success-note" role="status">{notice}</p>}
     {error && <div role="alert"><p className="alert">{error}</p><button type="button" disabled={busy || loading} onClick={() => setRetry(value => value + 1)}>{t('إعادة المحاولة', 'Retry')}</button></div>}

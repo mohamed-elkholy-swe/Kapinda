@@ -25,7 +25,7 @@ The backend must also have Firebase Admin configured. `/api/account/me` supplies
 
 ## Logs and Google sign-in troubleshooting
 
-During `npm run dev`, development diagnostics appear in **both the browser console and the Vite terminal**. Restart Vite after updating `vite.config.ts` or environment values. Open the browser developer tools with F12 or Ctrl+Shift+J, select Console, and filter for `[Kapinda]`. Enable Info and Warning messages. The terminal receives browser events while the Vite WebSocket connection is active; earlier initialization events are still available in the browser console. These diagnostics are disabled in production builds.
+Run `npm run dev -- --mode debug` to enable diagnostics in the browser console and Vite terminal. In the browser console, enable the Debug or Verbose level and filter for `[Kapinda]`. The terminal receives events while the Vite WebSocket connection is active. Earlier initialization events are available in the browser console.
 
 Examples:
 
@@ -34,7 +34,7 @@ Examples:
 [Kapinda] auth.google.failed {"code":"auth/internal-error"}
 ```
 
-This indicates a Firebase/Google sign-in failure before backend account loading. By contrast, `auth.google.succeeded`, followed by `api.failed` for `/account/me` with status 503, indicates a backend Firebase Admin configuration failure. Metadata is allowlisted: passwords, user details, tokens, headers, request/response bodies, and raw Firebase error objects are not logged.
+This indicates a Firebase/Google sign-in failure before backend account loading. An `api.failed` event after sign-in can show the HTTP status of a backend failure. Diagnostics record allowlisted metadata such as HTTP status, timing, and Firebase error codes.
 
 `auth/internal-error` is generic; the code alone does not establish its cause. Check Authentication → Sign-in method → Google in the same Firebase project and confirm it is enabled with a support email. Check that your public configuration matches the Firebase **web app** configuration under Project settings. Ensure the hostname you use (`localhost` or `127.0.0.1`) is listed in Authentication → Settings → Authorized domains. Test in a normal Chrome or Edge browser with popups allowed. If it still fails, open developer tools → Network, preserve the log, reproduce the failure, and inspect the failing Firebase request's error response. Never share tokens, authorization headers, full HAR files, or private credentials.
 

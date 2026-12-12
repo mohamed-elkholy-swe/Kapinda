@@ -70,21 +70,21 @@ public class RestaurantService {
 
   @Transactional
   public Restaurant create(SaveRestaurantRequest request) {
+    String category = categories.requireId(request.category());
     RestaurantEntity entity = new RestaurantEntity(
-      UUID.randomUUID().toString(), request.name().trim(), categories.requireId(request.category()),
-      "New", request.deliveryTime().trim(), request.minimumOrder(), request.art().trim()
+      UUID.randomUUID().toString(), request.nameAr().trim(), category,
+      "New", request.deliveryTime().trim(), request.minimumOrder(), category
     );
-    updatePhoto(entity, request.photoUrl());
-    updateLocationAndHours(entity, request);
+    updateDetails(entity, request);
     return toResponse(restaurantRepository.save(entity));
   }
 
   @Transactional
   public Restaurant update(String restaurantId, SaveRestaurantRequest request) {
     RestaurantEntity entity = findEntityById(restaurantId);
-    entity.update(request.name().trim(), categories.requireId(request.category()), request.deliveryTime().trim(), request.minimumOrder(), request.art().trim());
-    updatePhoto(entity, request.photoUrl());
-    updateLocationAndHours(entity, request);
+    String category = categories.requireId(request.category());
+    entity.update(request.nameAr().trim(), category, request.deliveryTime().trim(), request.minimumOrder(), category);
+    updateDetails(entity, request);
     return toResponse(entity);
   }
 
@@ -95,30 +95,75 @@ public class RestaurantService {
   }
 
   @Transactional
-  public List<MenuItem> addMenuItems(String restaurantId, List<SaveMenuItemRequest> requests) {
+  public List<MenuItem> addMenuItems(String restaurantId, List<BulkMenuItemRequest.Item> requests) {
     RestaurantEntity restaurant = restaurantRepository.findForUpdate(restaurantId)
       .orElseThrow(() -> new RestaurantNotFoundException(restaurantId));
-    return requests.stream()
-      .map(request -> addMenuItem(restaurant, request, MenuCategoryCatalog.resolveOrCreate(restaurant, request.category())))
-      .toList();
+    var items = requests.stream().map(request -> {
+      String category = MenuCategoryCatalog.requireExistingBulkCategory(restaurant, request.category());
+      var item = new MenuItemEntity(UUID.randomUUID().toString(), request.nameAr().trim(), "", request.price());
+      item.setBilingualName(request.nameAr(), request.nameEn());
+      item.setCategory(category);
+      item.setPhotoUrl(request.photoUrl().trim());
+      return item;
+    }).toList();
+    items.forEach(restaurant::addMenuItem);
+    return items.stream().map(this::menuResponse).toList();
   }
 
   private MenuItem addMenuItem(RestaurantEntity restaurant, SaveMenuItemRequest request, String category) {
-    MenuItemEntity item = new MenuItemEntity(UUID.randomUUID().toString(), request.name().trim(), (request.description() == null ? "" : request.description().trim()), request.price());
+    MenuItemEntity item = new MenuItemEntity(UUID.randomUUID().toString(), (request.nameAr() != null ? request.nameAr() : request.name()).trim(), (request.description() == null ? "" : request.description().trim()), request.price());
     if (request.photoUrl() != null) item.setPhotoUrl(request.photoUrl().trim());
     if (category != null) item.setCategory(category);
+    item.setOptions(request.options());
+    if (request.nameAr() != null && request.nameEn() != null) item.setBilingualName(request.nameAr(), request.nameEn());
+    updateMenuDescriptions(item, request);
+    applyOffer(item, request);
     restaurant.addMenuItem(item);
-    return new MenuItem(item.getId(), item.getName(), item.getDescription(), item.getPrice(), item.getPhotoUrl(), item.getCategory(), item.isActive());
+    return menuResponse(item);
   }
 
   @Transactional
   public MenuItem updateMenuItem(String restaurantId, String itemId, SaveMenuItemRequest request) {
     RestaurantEntity restaurant = findEntityById(restaurantId);
     MenuItemEntity item = findMenuItemEntity(restaurant.getId(), itemId);
-    item.update(request.name().trim(), (request.description() == null ? "" : request.description().trim()), request.price());
+    if (request.options() != null) item.setOptions(request.options());
+    item.update((request.nameAr() != null ? request.nameAr() : request.name()).trim(), (request.description() == null ? item.getDescription() : request.description().trim()), request.price());
+    if (request.nameAr() != null && request.nameEn() != null) item.setBilingualName(request.nameAr(), request.nameEn());
+    updateMenuDescriptions(item, request);
+    applyOffer(item, request);
     if (request.photoUrl() != null) item.setPhotoUrl(request.photoUrl().trim());
     if (request.category() != null) item.setCategory(MenuCategoryCatalog.requireCategory(restaurant, request.category()));
-    return new MenuItem(item.getId(), item.getName(), item.getDescription(), item.getPrice(), item.getPhotoUrl(), item.getCategory(), item.isActive());
+    return menuResponse(item);
+  }
+
+  private record Descriptions(String ar, String en) {}
+
+  private Descriptions validatedDescriptions(String ar, String en, String legacy) {
+    if (ar == null && en == null && (legacy == null || legacy.isBlank())) return null;
+    String arabic = ar == null ? "" : ar.strip();
+    String english = en == null ? "" : en.strip();
+    if ((ar == null && en == null) || arabic.isEmpty() != english.isEmpty())
+      throw new IllegalArgumentException("اكتب الوصف بالعربي والإنجليزي أو اترك الحقلين فارغين / Enter both descriptions or leave both blank.");
+    if (!arabic.isEmpty() && (!arabic.matches("(?s).*\\p{IsArabic}.*") || !english.matches("(?s).*[A-Za-z].*")))
+      throw new IllegalArgumentException("اكتب كل وصف بلغته / Enter each description in its specified language.");
+    return new Descriptions(arabic, english);
+  }
+
+  private void updateMenuDescriptions(MenuItemEntity item, SaveMenuItemRequest request) {
+    var descriptions = validatedDescriptions(request.descriptionAr(), request.descriptionEn(), null);
+    if (descriptions != null) item.setDescriptions(descriptions.ar(), descriptions.en());
+  }
+
+  private void applyOffer(MenuItemEntity item, SaveMenuItemRequest request) {
+    if (Boolean.FALSE.equals(request.offerEnabled())) item.setOffer(null,null,null);
+    else if (Boolean.TRUE.equals(request.offerEnabled())) {
+      if (request.offerPercent() != null) {
+        item.setPercentageOffer(request.offerPercent(), request.offerStart(), request.offerEnd());
+        return;
+      }
+      if (request.offerPrice() == null) throw new IllegalArgumentException("Offer price is required");
+      item.setOffer(request.offerPrice(),request.offerStart(),request.offerEnd());
+    } else if (item.getOfferPrice() != null) item.setOffer(item.getOfferPrice(),item.getOfferStart(),item.getOfferEnd());
   }
 
   @Transactional
@@ -144,16 +189,16 @@ public class RestaurantService {
   public MenuItem setMenuItemActive(String restaurantId, String itemId, boolean active) {
     MenuItemEntity item = findMenuItemEntity(restaurantId, itemId);
     item.setActive(active);
-    return new MenuItem(item.getId(), item.getName(), item.getDescription(), item.getPrice(), item.getPhotoUrl(), item.getCategory(), item.isActive());
+    return menuResponse(item);
   }
 
   @Transactional(readOnly = true)
   public List<Restaurant> findPublic(String category, String search) {
     String query = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
     return findAll(category, null).stream().filter(Restaurant::active)
-      .map(this::publicResponse)
       .filter(r -> query.isBlank() || r.name().toLowerCase(Locale.ROOT).contains(query)
-        || r.menu().stream().anyMatch(i -> i.name().toLowerCase(Locale.ROOT).contains(query)))
+        || r.menu().stream().filter(MenuItem::active).anyMatch(i -> i.name().toLowerCase(Locale.ROOT).contains(query)
+          || (i.nameEn() != null && i.nameEn().toLowerCase(Locale.ROOT).contains(query))))
       .toList();
   }
 
@@ -161,12 +206,13 @@ public class RestaurantService {
   public Restaurant findPublicById(String id) {
     Restaurant restaurant = findById(id);
     if (!restaurant.active()) throw new RestaurantNotFoundException(id);
-    return publicResponse(restaurant);
+    return restaurant;
   }
 
-  private Restaurant publicResponse(Restaurant r) {
-    return new Restaurant(r.id(), r.name(), r.category(), r.rating(), r.deliveryTime(), r.minimumOrder(), r.art(),
-      r.menu().stream().filter(MenuItem::active).toList(), r.details(), r.active(), r.ratingCount());
+  private MenuItem menuResponse(MenuItemEntity item) {
+    return new MenuItem(item.getId(), item.getName(), item.getDescription(), item.getPrice(),
+      item.getPhotoUrl(), item.getCategory(), item.isActive(), item.getOptions(), item.getOfferPrice(),
+      item.getOfferStart(), item.getOfferEnd(), item.getNameAr(), item.getNameEn(), item.getOfferPercent(), item.getDescriptionAr(), item.getDescriptionEn());
   }
 
   private Restaurant toResponse(RestaurantEntity entity) {
@@ -179,7 +225,7 @@ public class RestaurantService {
       entity.getMinimumOrder(),
       entity.getArt(),
       entity.getMenu().stream()
-        .map(item -> new MenuItem(item.getId(), item.getName(), item.getDescription(), item.getPrice(), item.getPhotoUrl(), item.getCategory(), item.isActive()))
+        .map(this::menuResponse)
         .toList(),
       entity.getDetails(),
       entity.isActive(),
@@ -216,21 +262,33 @@ public class RestaurantService {
     return toResponse(entity);
   }
 
-  private void updateLocationAndHours(RestaurantEntity entity, SaveRestaurantRequest request) {
-    RestaurantDetails details = entity.getDetails();
+  private void updateDetails(RestaurantEntity entity, SaveRestaurantRequest request) {
+    var details = entity.getDetails();
     if (details == null) details = new RestaurantDetails();
-    if (request.address() != null) details.address = request.address().trim();
-    if (request.openingTime() != null) details.openingTime = request.openingTime();
-    if (request.closingTime() != null) details.closingTime = request.closingTime();
-    if (request.menuImages() != null) details.menuImages = request.menuImages().stream().map(String::trim).distinct().toList();
-    entity.setDetails(details);
-  }
 
-  private void updatePhoto(RestaurantEntity entity, String photoUrl) {
-    if (photoUrl == null) return;
-    RestaurantDetails details = entity.getDetails();
-    if (details == null) details = new RestaurantDetails();
-    details.photoUrl = photoUrl.trim();
+    details.nameAr = request.nameAr().trim();
+    details.nameEn = request.nameEn().trim();
+    details.photoUrl = request.photoUrl().trim();
+    details.openingTime = request.openingTime();
+    details.closingTime = request.closingTime();
+    details.addressAr = request.addressAr().trim();
+    details.addressEn = request.addressEn().trim();
+    details.address = details.addressAr;
+    details.latitude = request.latitude();
+    details.longitude = request.longitude();
+    String mapsUrl = request.mapsUrl() == null ? "" : request.mapsUrl().trim();
+    if (!mapsUrl.isEmpty() && !GoogleMapsLocation.isValid(mapsUrl)) {
+      throw new IllegalArgumentException("Invalid Google Maps location URL");
+    }
+    details.mapsUrl = mapsUrl.isEmpty() ? null : mapsUrl;
+    var descriptions = validatedDescriptions(request.descriptionAr(), request.descriptionEn(), request.description());
+    if (descriptions != null) {
+      details.descriptionAr = descriptions.ar();
+      details.descriptionEn = descriptions.en();
+      details.description = descriptions.ar();
+    }
+    if (request.storeType() != null) details.storeType = request.storeType();
+    if (request.priority() != null) details.priority = request.priority();
     entity.setDetails(details);
   }
 

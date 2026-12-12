@@ -13,6 +13,14 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "order_items")
 public class OrderItemEntity {
+  @Column(name = "selected_options", columnDefinition = "text")
+  private String selectedOptions;
+  public String getSelectedOptions() {
+    return selectedOptions;
+  }
+  public void setSelectedOptions(String value) {
+    selectedOptions = value;
+  }
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
@@ -107,5 +115,7 @@ public class OrderItemEntity {
     };
   }
 
-  public void setRestaurantStatus(OrderStatus status) { this.restaurantStatus = status; }
+  public void setRestaurantStatus(OrderStatus status) {
+    this.restaurantStatus = status;
+  }
 }

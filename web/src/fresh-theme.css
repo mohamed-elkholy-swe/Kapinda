@@ -14,7 +14,7 @@
 /* Restaurant photos replace the decorative plate from the previous design. */
 .restaurant-cover-art::before,.restaurant-cover-art::after{content:none!important;display:none!important}
 .restaurant-cover-art{background:#fff8f2;position:relative;min-height:240px}
-.restaurant-cover-art>.restaurant-photo{position:absolute;inset:0;width:100%;height:100%;min-height:0;max-height:none;object-fit:contain;padding:16px;border-radius:0;z-index:1}
+.restaurant-cover-art>.restaurant-photo{position:absolute;inset:0;width:100%;height:100%;min-height:0;max-height:none;object-fit:cover;object-position:center;padding:0;border-radius:0;z-index:1}
 .restaurant-cover-art>span{position:relative;z-index:1}
 .favourite-button{z-index:2}
 .restaurant-list-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}
@@ -22,7 +22,7 @@
 .restaurant-list-tabs button.selected{background:#fff0e5;border-color:#ffb98d;color:#d94e00;font-weight:700}
 .restaurant-list-tabs button>span{border-radius:999px;background:#f0f2f6;padding:0 6px;font-size:10px}
 .restaurant-list-tabs button.selected>span{background:#ffddc7;color:#a33a00}
-@media(max-width:600px){.restaurant-list-tabs{margin-bottom:16px}.restaurant-list-tabs button{font-size:11px;padding:9px 13px}.restaurant-cover-art{min-height:180px}.restaurant-cover-art>.restaurant-photo{padding:12px}}
+@media(max-width:600px){.restaurant-list-tabs{margin-bottom:16px}.restaurant-list-tabs button{font-size:11px;padding:9px 13px}.restaurant-cover-art{min-height:180px}.restaurant-cover-art>.restaurant-photo{padding:0}}
 
 .mobile-admin-context{display:none}
 @media(max-width:600px){.mobile-admin-context{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 16px 0;padding:10px 12px;background:#fff2e8;border:1px solid #ffd9bd;border-radius:12px}.mobile-admin-context>span{display:flex;align-items:center;gap:7px;color:#aa4209;font-size:11px;font-weight:700}.mobile-admin-context>button{background:white;border-color:#ffe1ca;color:#a34411;font-size:10px;padding:6px 9px}.admin-mobile-nav button{min-width:0;flex:1;padding:4px 2px;font-size:9px}.admin-mobile-nav button svg{width:21px;height:21px}.admin-sidebar nav{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding-bottom:4px}.admin-sidebar nav button{flex-shrink:0}.admin-main{padding-top:18px}.admin-shell{margin-top:14px}.admin-mobile-nav{padding-inline:6px}}
@@ -184,3 +184,7 @@ main { min-width: 0; }
 .new-restaurant-category { border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin: 0; }
 .restaurant-category-field select, .restaurant-category-field input { min-width: 0; max-width: 100%; }
 .restaurant-category-field > button { justify-self: start; }
+
+@media (max-width: 600px) {
+  .header-actions > .courier-header-action { display: none; }
+}

@@ -22,6 +22,16 @@ const bundle = await build({ entryPoints: [new URL('../src/OrderWorkspace.tsx', 
 const mod = { exports: {} };
 new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), mod, mod.exports);
 const { default: OrderWorkspace, CourierContact, RestaurantProgress } = mod.exports;
+function renderWorkspace(props, hash = '#page=delivery') {
+  const originalLocation = globalThis.location;
+  globalThis.location = new URL(hash, 'https://kapinda.example');
+  try {
+    return renderToStaticMarkup(React.createElement(OrderWorkspace, props));
+  } finally {
+    if (originalLocation === undefined) delete globalThis.location;
+    else globalThis.location = originalLocation;
+  }
+}
 const t = (_ar, en) => en;
 const order = { id: '42', status: 'READY', customerName: 'Buyer', customerPhone: '', customerAddress: '', area: 'City', total: 68, subtotal: 50, deliveryFee: 18, createdAt: '2026-11-12T15:00:00Z', items: [{ itemName: 'Meal', restaurantName: 'Kitchen', quantity: 1, lineTotal: 50 }] };
 
@@ -37,10 +47,23 @@ test('courier contact distinguishes unassigned from assigned profiles with missi
   assert.match(contact, /href="tel:\+201000000000"/);
 });
 
-test('shared workspace renders supplied actions and courier contacts in desktop and mobile layouts', () => {
-  const html = renderToStaticMarkup(React.createElement(OrderWorkspace, { orders: [{ ...order, deliveryAssigned: true, deliveryPersonName: 'Mohamed Hassan', deliveryPersonPhone: '01012345678' }], filters: false, t, money: n => `${n} EGP`, action: () => React.createElement('button', {}, 'Claim order') }));
-  assert.match(html, /workspace-desktop/);
-  assert.match(html, /workspace-mobile/);
+test('customer courier row offers Call only when an assigned courier has a number', () => {
+  const render = order => renderToStaticMarkup(React.createElement(CourierContact, { order, t, compact: true }));
+  assert.match(render(order), /Not assigned yet/);
+  assert.doesNotMatch(render({ ...order, deliveryAssigned: true, deliveryPersonName: 'Ahmed Hassan' }), /tel:/);
+  const contact = render({ ...order, deliveryAssigned: true, deliveryPersonName: 'Ahmed Hassan', deliveryPersonPhone: '010 1234 5678' });
+  assert.match(contact, /Ahmed Hassan/);
+  assert.match(contact, /href="tel:01012345678"/);
+  assert.match(contact, /Call/);
+});
+
+test('selected order has a dedicated screen with its actions and back button', () => {
+  const html = renderWorkspace({ orders: [{ ...order, deliveryAssigned: true, deliveryPersonName: 'Mohamed Hassan',
+    deliveryPersonPhone: '01012345678' }], filters: false, t, money: n => `${n} EGP`,
+    action: () => React.createElement('button', {}, 'Claim order') }, '#page=delivery&staffOrder=42');
+  assert.doesNotMatch(html, /workspace-queue-table/);
+  assert.match(html, /workspace-details-screen/);
+  assert.match(html, /Back to orders/);
   assert.match(html, /Mohamed Hassan/);
   assert.match(html, /tel:01012345678/);
   assert.match(html, /Claim order/);
@@ -56,4 +79,54 @@ test('mixed orders show each kitchens own progress once even when it has several
   assert.equal((html.match(/Kitchen B/g) || []).length, 1);
   assert.match(html, /Ready/);
   assert.match(html, /Accepted/);
+});
+
+test('Order dashboard groups a long mixed order and renders destination and payment details', () => {
+  const detail = { ...order, customerPhone: '01012345678', customerAddress: 'Garden Street',
+    notes: 'No ketchup\nMap: https://www.openstreetmap.org/?mlat=30&mlon=31#map=17/30/31',
+    locationNotes: 'Ring the bell', discountCode: 'SAVE', total: 60,
+    items: Array.from({ length: 24 }, (_, index) => ({ ...order.items[0], itemName: `Sample dish ${index}`,
+      restaurantId: 'r' + (index % 3), restaurantName: 'Restaurant ' + (index % 3) })) };
+  const html = renderToStaticMarkup(React.createElement(mod.exports.WorkspaceOrderDetails,
+    { order: detail, t, money: n => `EGP ${n}`, timestamp: 'Today' }));
+  assert.equal((html.match(/class="workspace-kitchen"/g) || []).length, 3);
+  assert.equal((html.match(/Sample dish/g) || []).length, 24);
+  assert.match(html, /tel:01012345678/);
+  assert.match(html, /Location notes.*Ring the bell/);
+  assert.match(html, /Order notes.*No ketchup/);
+  assert.match(html, /Open map/);
+  assert.match(html, /Discount.*SAVE.*EGP 8/);
+});
+
+test('Order dashboard hides absent notes, contact actions and discounts', () => {
+  const html = renderToStaticMarkup(React.createElement(mod.exports.WorkspaceOrderDetails,
+    { order: { ...order, notes: ' ', locationNotes: ' ' }, t, money: String, timestamp: 'Today' }));
+  assert.doesNotMatch(html, /Location notes|Order notes|Discount|tel:|Open delivery location/);
+  assert.match(html, /Delivery fee/);
+});
+
+test('all workspace variants show contact and map for orders before selecting a row', () => {
+  const first = { ...order, id: 'first' };
+  const second = { ...order, id: 'second', status: 'PLACED', customerName: 'Second customer',
+    customerPhone: '01098765432', customerAddress: 'Second street',
+    notes: 'Map: https://www.openstreetmap.org/?mlat=30&mlon=31#map=17/30/31' };
+  for (const restaurant of [false, true]) {
+    const html = renderWorkspace(
+      { orders: [first, second], filters: false, restaurant, t, money: String }, restaurant ? '#page=restaurantOrders' : '#page=delivery');
+    const queue = html.slice(html.indexOf('<tbody>'), html.indexOf('</tbody>'));
+    assert.match(queue, /Second customer/);
+    assert.match(queue, /href="tel:01098765432"/);
+    assert.match(queue, /Second street/);
+    assert.match(queue, /openstreetmap\.org/);
+    assert.doesNotMatch(html, /workspace-details-screen/);
+  }
+});
+
+test('Arabic and English restaurant names are isolated on separate lines', () => {
+  const html = renderWorkspace({ orders: [{ ...order, items: [
+    { ...order.items[0], restaurantName: 'الأميرة' },
+    { ...order.items[0], restaurantName: 'Crazy Wings' },
+    { ...order.items[0], restaurantName: 'الأميرة' },
+  ] }], filters: false, t, money: String });
+  assert.match(html, /<small class="workspace-restaurant-name"><bdi>الأميرة<\/bdi><\/small><small class="workspace-restaurant-name"><bdi>Crazy Wings<\/bdi><\/small>/);
 });

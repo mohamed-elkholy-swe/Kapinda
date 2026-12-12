@@ -9,11 +9,17 @@ public class PushJob {
   public String uid;
   public Long orderId;
   public String status;
+  @Column(length=250) public String broadcastTitle;
+  @Column(length=1100) public String broadcastBody;
   public int attempts;
   public Instant nextAttempt;
   protected PushJob() {}
   public PushJob(String notificationId,PushDevice device,Long orderId,String status) {
-    this.id=notificationId+":"+device.id;this.deviceId=device.id;this.uid=device.uid;
-    this.orderId=orderId;this.status=status;this.nextAttempt=Instant.now();
+    this.id=notificationId+":"+device.id;
+    this.deviceId=device.id;
+    this.uid=device.uid;
+    this.orderId=orderId;
+    this.status=status;
+    this.nextAttempt=Instant.now();
   }
 }

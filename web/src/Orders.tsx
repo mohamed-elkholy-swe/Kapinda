@@ -1,33 +1,209 @@
-import { CourierContact, RestaurantProgress } from './OrderWorkspace';
-import useAutoRefresh from './useAutoRefresh';
 import { useEffect, useRef, useState } from 'react';
 import { api, auth } from './api';
 import { requestAccountHistory, type AccountHistory } from './accountHistory';
-import { statuses, type Order } from './types';
+import Icon from './Icon';
+import { CourierContact, RestaurantProgress, orderDestination } from './OrderWorkspace';
+import { statusLabel, activeOrder, StatusBadge, type Translate } from './OrderStatus';
+import type { Order } from './types';
+import useAutoRefresh from './useAutoRefresh';
+import useHistoryState from './useHistoryState';
+import useOrderFavorites from './useOrderFavorites';
+import './customer-orders.css';
 
 export { statusLabel, activeOrder, StatusBadge } from './OrderStatus';
 export type { Translate } from './OrderStatus';
-import { statusLabel, activeOrder, StatusBadge, type Translate } from './OrderStatus';
-function Progress({order,t}:{order:Order;t:Translate}) {
-  const steps=['PLACED','ACCEPTED','PREPARING','READY','OUT_FOR_DELIVERY','DELIVERED'] as const;
-  const current=statuses.indexOf(order.status);
-  return order.status==='CANCELLED'?<p className="cancelled-note">{t('تم إلغاء هذا الطلب. تواصل معنا لو محتاج مساعدة.','This order was cancelled. Contact us if you need help.')}</p>:<ol className="order-progress" aria-label={t('مراحل الطلب','Order progress')}>{steps.map((step,index)=><li key={step} className={current>=statuses.indexOf(step)?'step-done':''}><span>{current>=statuses.indexOf(step)?'✓':index+1}</span><small>{statusLabel(step,t)}</small></li>)}</ol>;
+
+const trackerSteps = ['PLACED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'] as const;
+const trackerStage: Record<Order['status'], number> = {
+  PLACED: 0, ACCEPTED: 0, PREPARING: 1, READY: 1, OUT_FOR_DELIVERY: 2, DELIVERED: 3, CANCELLED: -1,
+};
+
+function Tracker({ order, t }: { order: Order; t: Translate }) {
+  if (order.status === 'CANCELLED') {
+    return <p className="cancelled-note">{t('تم إلغاء الطلب. تواصل معنا لو محتاج مساعدة.', 'This order was cancelled. Contact us if you need help.')}</p>;
+  }
+  const stage = trackerStage[order.status];
+  return <ol className="customer-order-tracker" aria-label={t('مراحل الطلب', 'Order progress')}>
+    {trackerSteps.map((step, index) => <li key={step}
+      className={index < stage ? 'completed' : index === stage ? 'current' : undefined}
+      aria-current={index === stage ? 'step' : undefined}>
+      <span className="tracker-dot" aria-hidden="true">{index < stage ? '✓' : null}</span>
+      <span>{statusLabel(step, t)}</span>
+    </li>)}
+  </ol>;
 }
-type Props = { accountUid: string; t: Translate; money: (n: number) => string; onOpen?: (id: string) => void; onBrowse: () => void; compact?: boolean };
-export default function Orders({ accountUid, t, money, onBrowse, compact = false }: Props) {
-  const [orders,setOrders]=useState<Order[]>([]),[loading,setLoading]=useState(true);
-  const [error,setError]=useState(''),[filter,setFilter]=useState('all'),[expanded,setExpanded]=useState('');
-  const [phone,setPhone]=useState('');
-  const requestVersion=useRef(0);
-  async function load(quiet=false){const version=++requestVersion.current;if(!quiet){setOrders([]);setExpanded('');setLoading(true);}setError('');try{const next=await requestAccountHistory(accountUid,()=>api<AccountHistory>('/account/me/orders',{},true),()=>auth?.currentUser?.uid||null);if(version===requestVersion.current)setOrders(next);}catch(e){if(version===requestVersion.current)setError(e instanceof Error?e.message:t('تعذر تحميل الطلبات','Could not load orders'));}finally{if(version===requestVersion.current)setLoading(false);}}
-  useEffect(()=>{setFilter('all');void load();let alive=true;void api<{supportPhone:string}>('/settings').then(settings=>{if(alive)setPhone(settings.supportPhone);}).catch(()=>{});return()=>{alive=false;requestVersion.current++;};},[accountUid]);
-  useAutoRefresh(() => load(true), !loading);
-  const filtered=orders.filter(o=>filter==='all'||(filter==='active'?activeOrder(o):!activeOrder(o)));
-  const support=phone.replace(/[^+0-9]/g,'');
-  return <section className={compact?'profile-orders':'page orders-page'}><div className="section-heading"><div><span className="eyebrow">{t('من أول لقمة، لآخر طلب','FROM YOUR NEXT MEAL TO YOUR FAVOURITES')}</span>{compact?<h2>{t('سجل طلباتك','Your order history')}</h2>:<h1>{t('تابع طلباتك','Follow your orders')}</h1>}<p className="muted">{t('كل طلبات حسابك، حالتها وتفاصيلها في مكان واحد.','Your orders, progress and details. All in one place.')}</p></div><button onClick={()=>void load()} disabled={loading}>{t('تحديث الطلبات','Refresh orders')} ↻</button></div>
-  <div className="order-support-banner"><span className="support-icon">☎</span><div><strong>{t('الطلب اتأخر أو في مشكلة؟','Running late? Something not right?')}</strong><p>{t('إحنا هنا عشان نساعدك.','We’re here to help with your order.')}</p></div>{support?<a className="call-button" href={`tel:${support}`}>{t('اتصل بالمساعدة','Call support')} <span dir="ltr">{phone}</span></a>:<small className="muted">{t('رقم المساعدة لم يتم تحديده بعد.','A support phone hasn’t been set yet.')}</small>}</div>
-  <div className="categories">{[['all',t('كل طلباتي','All my orders')],['active',t('طلبات حالية','In progress')],['past',t('طلبات سابقة','Past orders')]].map(([key,label])=><button className={filter===key?'chosen':''} key={key} onClick={()=>setFilter(key)}>{label}<span className="count-pill">{loading ? '—' : orders.filter(o=>key==='all'||(key==='active'?activeOrder(o):!activeOrder(o))).length}</span></button>)}</div>
-  {error&&<p className="alert" role="alert">{error}<button onClick={()=>void load()}>{t('إعادة المحاولة','Retry')}</button></p>}
-  {loading?<div className="empty" role="status">{t('جاري تحميل طلباتك…','Loading your orders…')}</div>:!error&&!filtered.length?<div className="empty illustrated-empty"><span>♧</span><h2>{t('مفيش طلبات هنا حالياً','No orders here just yet')}</h2><p>{t('أول أكلة حلوة مستنياك.','Your next favourite meal is waiting.')}</p><button className="primary" onClick={onBrowse}>{t('اكتشف المطاعم','Explore restaurants')} ↗</button></div>:!error&&<div className="order-cards tracking-cards">{filtered.map(order=><article className="history-card tracking-card" key={order.id}><div className="order-card-top"><div><span className="eyebrow">{t('طلب','ORDER')} #{order.id}</span><time dateTime={order.createdAt}>{new Date(order.createdAt).toLocaleString(t('ar-EG','en-EG'),{timeZone:'Africa/Cairo',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})}</time></div><StatusBadge status={order.status} t={t}/></div><p className="order-customer"><strong>{t('العميل', 'Client')}:</strong> {order.customerName || t('الاسم غير متاح', 'Name unavailable')}</p><h3>{[...new Set(order.items.map(item=>item.restaurantName).filter(Boolean))].join(' · ') || order.items.map(item=>item.itemName).join(' · ')}</h3><p className="muted">{order.items.map(item=>`${item.quantity} × ${item.itemName}`).join(' · ')}</p><Progress order={order} t={t}/><RestaurantProgress order={order} t={t}/><CourierContact order={order} t={t}/><div className="order-destination"><span>⌖</span><p>{order.area}<small>{order.customerAddress}</small></p></div><div className="order-card-bottom"><strong>{money(order.total)}</strong><button aria-expanded={expanded===order.id} onClick={()=>setExpanded(expanded===order.id?'':order.id)}>{expanded===order.id?t('إخفاء التفاصيل','Hide details'):t('تفاصيل الطلب','Order details')} {expanded===order.id?'−':'+'}</button></div>{expanded===order.id&&<div className="order-receipt">{order.items.map((item,index)=><div className="total-row" key={index}><span>{item.quantity} × {item.itemName}</span><span>{money(item.lineTotal)}</span></div>)}<div className="total-row"><span>{t('التوصيل','Delivery')}</span><span>{money(order.deliveryFee)}</span></div><p className="muted">{t('الدفع نقداً عند الاستلام','Cash on delivery')}</p></div>}{support&&<a className="order-help-link" href={`tel:${support}`}>☎ {t('مساعدة بخصوص الطلب','Need help with this order?')} <span dir="ltr">{phone}</span></a>}</article>)}</div>}
+
+function OrderTime({ order, t }: { order: Order; t: Translate }) {
+  return <time dateTime={order.createdAt}>{new Date(order.createdAt).toLocaleString(t('ar-EG', 'en-EG'), {
+    timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  })}</time>;
+}
+
+function Details({ order, t, money }: { order: Order; t: Translate; money: (n: number) => string }) {
+  const { map, notes } = orderDestination(order);
+  const address = order.customerAddress?.trim();
+  const area = order.area?.trim();
+  const locationNotes = order.locationNotes?.trim();
+  const discount = order.subtotal + order.deliveryFee - order.total;
+  return <article className="panel customer-order-details">
+    <div className="customer-order-detail-status"><OrderTime order={order} t={t} /><StatusBadge status={order.status} t={t} /></div>
+    <CourierContact order={order} t={t} compact />
+    <section className="customer-order-address" aria-labelledby="customer-order-address-title">
+      <div className="customer-order-address-main">
+        <span className="customer-order-icon"><Icon name="pin" size={20} /></span>
+        <div className="customer-order-address-copy">
+          <h3 id="customer-order-address-title">{t('عنوان التوصيل', 'Delivery address')}</h3>
+          {area && area !== address && <p><bdi>{area}</bdi></p>}
+          {address && <p className="customer-order-address-street" dir="auto">{address}</p>}
+          {!address && !area && !map && <p className="muted">{t('العنوان غير متاح', 'Address unavailable')}</p>}
+          {locationNotes && <p className="customer-order-address-street muted">
+            <strong>{t('ملاحظات الموقع', 'Location notes')}</strong> <bdi>{locationNotes}</bdi>
+          </p>}
+        </div>
+      </div>
+      {map && <a className="customer-order-map-link" href={map} target="_blank" rel="noreferrer">
+        {t('فتح الخريطة', 'Open map')}
+      </a>}
+    </section>
+    <RestaurantProgress order={order} t={t} />
+    {notes && <p className="order-notes"><strong>{t('ملاحظات الطلب', 'Order notes')}</strong> {notes}</p>}
+    <section aria-label={t('إيصال الطلب', 'Order receipt')}>
+      <ul className="customer-order-items">
+        {order.items.map((item, index) => <li className="total-row" key={index}>
+          <div><strong>{item.itemName} <bdi>×{item.quantity}</bdi></strong>
+            {item.restaurantName && <small><bdi>{item.restaurantName}</bdi></small>}
+            {item.selectedOptions && <small>{item.selectedOptions}</small>}
+          </div>
+          <span>{money(item.lineTotal)}</span>
+        </li>)}
+      </ul>
+      <div className="total-row"><span>{t('المجموع الفرعي', 'Subtotal')}</span><span>{money(order.subtotal)}</span></div>
+      <div className="total-row"><span>{t('رسوم التوصيل', 'Delivery fee')}</span><span>{money(order.deliveryFee)}</span></div>
+      {discount > 0 && <div className="total-row"><span>{t('الخصم', 'Discount')}</span><span>−{money(discount)}</span></div>}
+      <div className="total-row customer-order-total"><strong>{t('الإجمالي', 'Total')}</strong><strong>{money(order.total)}</strong></div>
+      <p className="muted">{t('الدفع نقداً عند الاستلام', 'Cash on delivery')}</p>
+    </section>
+  </article>;
+}
+
+type Props = { accountUid: string; t: Translate; money: (n: number) => string; onBack?: () => void; onBrowse: () => void };
+
+export default function Orders({ accountUid, t, money, onBrowse, onBack }: Props) {
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [orderId, setOrderId] = useHistoryState<string>('orderId', '');
+  const [phone, setPhone] = useState('');
+  const requestVersion = useRef(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { favorites, toggle, busy, error: favoriteError, reload: reloadFavorites } = useOrderFavorites(accountUid);
+  const selected = orders.find(order => order.id === orderId);
+
+  async function load(quiet = false) {
+    const version = ++requestVersion.current;
+    if (!quiet) {
+      setOrders([]);
+      setError('');
+      setLoading(true);
+    }
+    try {
+      const next = await requestAccountHistory(accountUid, () => api<AccountHistory>('/account/me/orders', {}, true), () => auth?.currentUser?.uid || null);
+      if (version === requestVersion.current) {
+        setOrders(next);
+        setError('');
+      }
+    } catch (e) {
+      if (version === requestVersion.current && !quiet) setError(e instanceof Error ? e.message : t('تعذّر تحميل الطلبات', 'Could not load orders'));
+    } finally {
+      if (version === requestVersion.current) setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    setFilter('all');
+    void load();
+    let alive = true;
+    void api<{ supportPhone: string }>('/settings').then(settings => {
+      if (alive) setPhone(settings.supportPhone);
+    }).catch(() => {});
+    return () => {
+      alive = false;
+      requestVersion.current++;
+    };
+  }, [accountUid]);
+
+  useEffect(() => {
+    heading.current?.focus();
+  }, [orderId]);
+
+  useAutoRefresh(() => Promise.all([load(true), reloadFavorites()]), !loading);
+  const matches = (order: Order, key: string) => key === 'all'
+    || (key === 'favorites' ? favorites.includes(order.id) : key === 'active' ? activeOrder(order) : !activeOrder(order));
+  const filtered = orders.filter(order => matches(order, filter));
+  const support = phone.replace(/[^+0-9]/g, '');
+
+  return <section className="page orders-page customer-orders">
+    <div className="section-heading"><div>
+      {(orderId || onBack) && <button type="button" className="text-button citrus-orders-back"
+        onClick={orderId ? () => setOrderId('') : onBack}>
+        <Icon name="arrow" size={18} />{orderId ? t('طلباتي', 'My orders') : t('حسابي', 'My account')}
+      </button>}
+      <h1 ref={heading} tabIndex={-1}>{orderId
+        ? selected ? t('طلب', 'Order') + ' #' + selected.id : t('تفاصيل الطلب', 'Order details')
+        : t('طلباتي', 'My orders')}</h1>
+    </div></div>
+
+    {!orderId && <div className="categories">{[
+      ['all', t('كل طلباتي', 'All my orders')], ['active', t('جاري التنفيذ', 'In progress')],
+      ['favorites', t('المفضلة', 'Favorites')], ['past', t('طلبات سابقة', 'Past orders')],
+    ].map(([key, label]) => <button type="button" className={filter === key ? 'chosen' : ''} key={key} onClick={() => setFilter(key)}>
+      {label}<span className="count-pill">{loading ? '–' : orders.filter(order => matches(order, key)).length}</span>
+    </button>)}</div>}
+    {!orderId && favoriteError && <p className="alert" role="alert">{t('تعذّر تحديث الطلبات المفضلة.', 'Could not update favorite orders.')}</p>}
+    {error && <p className="alert" role="alert">{error} <button type="button" onClick={() => void load()}>{t('إعادة المحاولة', 'Retry')}</button></p>}
+    {loading && <div className="empty" role="status">{t('جاري تحميل الطلبات…', 'Loading your orders…')}</div>}
+
+    {!loading && !error && (orderId
+      ? selected ? <Details order={selected} t={t} money={money} /> : <p className="empty">{t('الطلب غير متاح.', 'This order is unavailable.')}</p>
+      : filtered.length ? <div className="order-cards customer-order-cards">{filtered.map(order => {
+        const kitchens = [...new Set(order.items.map(item => item.restaurantName?.trim()).filter(Boolean))];
+        const labels = kitchens.length ? kitchens : order.items.map(item => item.itemName);
+        const quantity = order.items.reduce((count, item) => count + item.quantity, 0);
+        const favorite = favorites.includes(order.id);
+        const favoriteLabel = favorite ? t('إزالة من المفضلة', 'Remove from favorites') : t('إضافة إلى المفضلة', 'Add to favorites');
+        return <article className="history-card customer-order-card" key={order.id}>
+          <header className="customer-order-card-head">
+            <div><h2>{t('طلب', 'Order')} <bdi>#{order.id}</bdi></h2><OrderTime order={order} t={t} /></div>
+            <button type="button" className={`order-favorite-button ${favorite ? 'saved' : ''}`}
+              aria-pressed={favorite} aria-label={favoriteLabel} title={favoriteLabel}
+              disabled={busy} onClick={() => void toggle(order.id)}><Icon name="heart" size={20} /></button>
+          </header>
+          <div className="customer-order-store">
+            <span className="customer-order-icon"><Icon name="bag" size={20} /></span>
+            <div><h3>{labels.map((label, index) => <bdi className="customer-order-store-name" key={index}>{label}</bdi>)}</h3>
+              <small>{t(`${quantity} صنف`, quantity === 1 ? '1 item' : `${quantity} items`)}</small></div>
+            <StatusBadge status={order.status} t={t} />
+          </div>
+          <Tracker order={order} t={t} />
+          <CourierContact order={order} t={t} compact />
+          <div className="customer-order-card-bottom">
+            <strong>{money(order.total)}</strong>
+            <button type="button" className="primary" onClick={() => setOrderId(order.id)}>
+              {t('عرض التفاصيل', 'View details')}<Icon name="arrow" size={18} />
+            </button>
+          </div>
+        </article>;
+      })}</div> : <div className="empty illustrated-empty">
+        <Icon name={filter === 'favorites' ? 'heart' : 'orders'} size={32} />
+        <h2>{filter === 'favorites' ? t('لا توجد طلبات مفضلة', 'No favorite orders yet') : t('لا توجد طلبات هنا', 'No orders here yet')}</h2>
+        <button type="button" className="primary" onClick={filter === 'all' ? onBrowse : () => setFilter('all')}>
+          {filter === 'all' ? t('تصفح المطاعم', 'Explore restaurants') : t('عرض كل الطلبات', 'View all orders')}
+        </button>
+      </div>)}
+
+    {support && <div className="order-support-banner"><Icon name="phone" /><div>
+      <strong>{t('تحتاج مساعدة في طلبك؟', 'Need help with your order?')}</strong>
+    </div><a className="call-button" href={`tel:${support}`}>{t('اتصل بالدعم', 'Call support')} <bdi>{phone}</bdi></a></div>}
   </section>;
 }

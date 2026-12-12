@@ -9,7 +9,11 @@ public class RestaurantOrdersController {
   private final AccountService accounts;
   private final OrderRepository repository;
   private final OrderService orders;
-  public RestaurantOrdersController(AccountService accounts, OrderRepository repository, OrderService orders) { this.accounts=accounts; this.repository=repository; this.orders=orders; }
+  public RestaurantOrdersController(AccountService accounts, OrderRepository repository, OrderService orders) {
+    this.accounts=accounts;
+    this.repository=repository;
+    this.orders=orders;
+  }
   @GetMapping @Transactional(readOnly=true)
   public List<OrderResponse> list(@RequestAttribute AuthenticatedUser authenticatedUser) {
     var account=accounts.requireRole(authenticatedUser, AccountRole.RESTAURANT);
@@ -17,10 +21,19 @@ public class RestaurantOrdersController {
     var ids=account.getRestaurantIds();
     if(ids.isEmpty()) return List.of();
     return repository.findAssignedRestaurantOrders(ids).stream().map(order -> {
-      var items=order.getItems().stream().filter(item -> ids.contains(item.getRestaurantId())).toList();
-      var full=orders.toResponse(order);
-      int subtotal=items.stream().mapToInt(OrderItemEntity::getLineTotal).sum();
-      return new OrderResponse(String.valueOf(order.getId()),order.getStatus(),"","",order.getArea(),items.stream().map(i -> new OrderItemResponse(i.getRestaurantId(),i.getRestaurantName(),i.getMenuItemId(),i.getItemName(),i.getQuantity(),i.getUnitPrice(),i.getLineTotal(),i.getRestaurantStatus())).toList(),subtotal,0,subtotal,order.getCreatedAt(),!items.isEmpty(),full.customerName(),full.deliveryAssigned(),full.deliveryPersonName(),full.deliveryPersonPhone());
+      var full = orders.toResponse(order);
+      var items = full.items().stream().filter(item -> ids.contains(item.restaurantId())).toList();
+      int subtotal = items.stream().mapToInt(OrderItemResponse::lineTotal).sum();
+      var status = full.status();
+      if (status.ordinal() <= OrderStatus.READY.ordinal()) {
+        status = items.stream().map(OrderItemResponse::restaurantStatus)
+          .min(Comparator.naturalOrder()).orElse(status);
+      }
+      boolean canUpdate = status.ordinal() < OrderStatus.READY.ordinal();
+      return new OrderResponse(full.id(), status, full.customerPhone(), full.customerAddress(),
+        full.area(), items, subtotal, 0, subtotal, full.createdAt(), canUpdate, full.customerName(),
+        full.deliveryAssigned(), full.deliveryPersonName(), full.deliveryPersonPhone(), full.notes(),
+        full.locationNotes(), null);
     }).toList();
   }
 

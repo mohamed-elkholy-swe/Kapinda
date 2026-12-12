@@ -19,7 +19,9 @@ public class AccountService {
   public AccountEntity getOrCreate(AuthenticatedUser user) {
     return repository.findById(user.uid()).orElseGet(() -> {
       boolean admin = Arrays.stream(adminEmails).anyMatch(email -> email.equalsIgnoreCase(user.email()));
-      return repository.save(new AccountEntity(user.uid(), user.email(), admin ? AccountRole.ADMIN : AccountRole.CUSTOMER, AccountStatus.ACTIVE));
+      var account = new AccountEntity(user.uid(), user.email(), admin ? AccountRole.ADMIN : AccountRole.CUSTOMER, AccountStatus.ACTIVE);
+      if (user.verifiedPhone() != null) account.updateProfile("", user.verifiedPhone());
+      return repository.save(account);
     });
   }
 
@@ -32,7 +34,7 @@ public class AccountService {
 
   @Transactional
   public AccountEntity updateProfile(AuthenticatedUser user, UpdateProfileRequest request) {
-    AccountEntity account = getOrCreate(user);
+    AccountEntity account = repository.findByUid(user.uid()).orElseGet(() -> getOrCreate(user));
     if (account.getStatus() != AccountStatus.ACTIVE) throw new SecurityException("Access denied");
     account.updateProfile(request.displayName().trim(), request.phoneNumber().trim());
     return repository.save(account);
@@ -43,6 +45,21 @@ public class AccountService {
     AccountEntity account = repository.findById(user.uid()).orElseThrow(() -> new SecurityException("Account not registered"));
     if (account.getStatus() != AccountStatus.ACTIVE) throw new SecurityException("Access denied");
     return account;
+  }
+
+  @Transactional(readOnly = true)
+  public AccountEntity requireShoppingAccess(AuthenticatedUser user) {
+    var account = requireActive(user);
+    if (account.getRole() == AccountRole.DELIVERY || account.getRole() == AccountRole.RESTAURANT) {
+      throw new SecurityException("This role cannot use customer ordering.");
+    }
+    return account;
+  }
+
+  @Transactional
+  public void remove(AuthenticatedUser user) {
+    AccountEntity account = repository.findByUid(user.uid()).orElseGet(() -> getOrCreate(user));
+    account.remove();
   }
 
   @Transactional(readOnly = true)
@@ -57,5 +74,7 @@ public class AccountService {
       throw new SecurityException("This restaurant is not assigned to your account");
   }
 
-  public AccountRepository repository() { return repository; }
+  public AccountRepository repository() {
+    return repository;
+  }
 }

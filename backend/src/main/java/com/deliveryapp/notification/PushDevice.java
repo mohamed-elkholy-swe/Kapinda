@@ -9,5 +9,10 @@ public class PushDevice {
   @Column(nullable=false,length=2048) public String token;
   @Column(nullable=false) public Instant updatedAt;
   protected PushDevice() {}
-  public PushDevice(String id,String uid,String token) {this.id=id;this.uid=uid;this.token=token;this.updatedAt=Instant.now();}
+  public PushDevice(String id,String uid,String token) {
+    this.id=id;
+    this.uid=uid;
+    this.token=token;
+    this.updatedAt=Instant.now();
+  }
 }

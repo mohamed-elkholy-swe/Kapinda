@@ -17,13 +17,37 @@ function AreaRow({ area, t, saving, saved, onSave }: {
   const formId = `delivery-area-${area.id}`;
 
   return <tr>
-    <td><input form={formId} name="name" aria-label={t('اسم المنطقة', 'Area name')} value={name} onChange={event => setName(event.target.value)} disabled={saving} maxLength={80} required/></td>
-    <td><input form={formId} name="fee" aria-label={t('رسوم التوصيل بالجنيه', 'Delivery fee (EGP)')} type="number" min="0" max="999999" step="1" value={fee} onChange={event => setFee(event.target.value)} disabled={saving} required/></td>
+    <td><input
+      form={formId}
+      name="name"
+      aria-label={t('اسم المنطقة', 'Area name')}
+      value={name}
+      onChange={event => setName(event.target.value)}
+      disabled={saving}
+      maxLength={80}
+      required
+    /></td>
+    <td><input
+      form={formId}
+      name="fee"
+      aria-label={t('رسوم التوصيل بالجنيه', 'Delivery fee (EGP)')}
+      type="number"
+      min="0"
+      max="999999"
+      step="1"
+      value={fee}
+      onChange={event => setFee(event.target.value)}
+      disabled={saving}
+      required
+    /></td>
     <td>
-      <form id={formId} onSubmit={event => {
-        event.preventDefault();
-        if (changed && !saving) void onSave(event, area.id);
-      }}>
+      <form
+        id={formId}
+        onSubmit={event => {
+          event.preventDefault();
+          if (changed && !saving) void onSave(event, area.id);
+        }}
+      >
         {changed && <button className="primary" disabled={saving || !name.trim()}>{t('حفظ', 'Save')}</button>}
         {!changed && saved && <span role="status">{t('تم الحفظ', 'Saved')}</span>}
       </form>
@@ -79,7 +103,14 @@ export default function DeliveryAreas({ t }: { t: Translate }) {
         <th scope="col">{t('التوصيل (ج.م.)', 'Fee (EGP)')}</th>
         <th scope="col">{t('الإجراء', 'Action')}</th>
       </tr></thead>
-      <tbody>{areas.map(area => <AreaRow key={JSON.stringify(area)} area={area} t={t} saving={saving !== undefined} saved={saved === area.id} onSave={save}/>)}</tbody>
+      <tbody>{areas.map(area => <AreaRow
+        key={JSON.stringify(area)}
+        area={area}
+        t={t}
+        saving={saving !== undefined}
+        saved={saved === area.id}
+        onSave={save}
+      />)}</tbody>
     </table>}
   </section>;
 }

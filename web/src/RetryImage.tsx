@@ -8,7 +8,7 @@ type Props = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src' | 'onError'> & {
 
 // A new source gets its own retry budget and cancels the previous source's timer.
 export default function RetryImage(props: Props) {
-  return <ImageAttempt key={props.src} {...props}/>;
+  return <ImageAttempt key={props.src} {...props} />;
 }
 
 function ImageAttempt({ src, fallback, pending, onLoad, ...props }: Props) {
@@ -34,13 +34,19 @@ function ImageAttempt({ src, fallback, pending, onLoad, ...props }: Props) {
   if (status === 'failed') return fallback(retry);
   return <>
     {status !== 'loaded' && pending}
-    {status !== 'waiting' && <img {...props} key={attempt} src={src} onLoad={event => {
-      setStatus('loaded');
-      onLoad?.(event);
-    }} onError={() => {
-      if (handlingError.current) return;
-      handlingError.current = true;
-      setStatus(attempt < 2 ? 'waiting' : 'failed');
-    }}/>}
+    {status !== 'waiting' && <img
+      {...props}
+      key={attempt}
+      src={src}
+      onLoad={event => {
+        setStatus('loaded');
+        onLoad?.(event);
+      }}
+      onError={() => {
+        if (handlingError.current) return;
+        handlingError.current = true;
+        setStatus(attempt < 2 ? 'waiting' : 'failed');
+      }}
+    />}
   </>;
 }

@@ -8,7 +8,9 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/account/restaurant-ratings")
 public class RestaurantRatingController {
   private final RestaurantRatingService service;
-  public RestaurantRatingController(RestaurantRatingService service) { this.service = service; }
+  public RestaurantRatingController(RestaurantRatingService service) {
+    this.service = service;
+  }
 
   @GetMapping("/{id}")
   public RestaurantRatingService.RatingResponse mine(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String id) {

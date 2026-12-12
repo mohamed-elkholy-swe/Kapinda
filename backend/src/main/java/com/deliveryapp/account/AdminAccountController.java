@@ -11,7 +11,9 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/admin/users")
 public class AdminAccountController {
   private final AccountAdministrationService service;
-  public AdminAccountController(AccountAdministrationService service) { this.service = service; }
+  public AdminAccountController(AccountAdministrationService service) {
+    this.service = service;
+  }
   public record AccessRequest(@NotNull AccountRole role, @NotNull @Size(max = 100) Set<String> restaurantIds) {}
   @GetMapping
   public List<AccountResponse> search(@RequestAttribute AuthenticatedUser authenticatedUser, @RequestParam(defaultValue = "") String search,

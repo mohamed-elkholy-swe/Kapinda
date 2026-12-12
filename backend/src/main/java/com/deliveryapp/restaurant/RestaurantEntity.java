@@ -17,8 +17,12 @@ import java.util.List;
 public class RestaurantEntity {
   // Existing database rows remain active when this column is added.
   private Boolean active = true;
-  public boolean isActive() { return !Boolean.FALSE.equals(active); }
-  public void setActive(boolean active) { this.active = active; }
+  public boolean isActive() {
+    return !Boolean.FALSE.equals(active);
+  }
+  public void setActive(boolean active) {
+    this.active = active;
+  }
 
   @Id
   private String id;
@@ -33,7 +37,9 @@ public class RestaurantEntity {
   private String rating;
 
   private Long ratingCount;
-  public long getRatingCount() { return ratingCount == null ? 0 : ratingCount; }
+  public long getRatingCount() {
+    return ratingCount == null ? 0 : ratingCount;
+  }
   public void updateCustomerRating(double average, long count) {
     rating = String.format(java.util.Locale.ROOT, "%.1f", average);
     ratingCount = count;
@@ -64,13 +70,21 @@ public class RestaurantEntity {
   @jakarta.persistence.Embedded
   private RestaurantDetails details;
 
-  public RestaurantDetails getDetails() { return details; }
+  public RestaurantDetails getDetails() {
+    return details;
+  }
 
-  public void setDetails(RestaurantDetails details) { this.details = details; }
+  public void setDetails(RestaurantDetails details) {
+    this.details = details;
+  }
 
   private Integer sampleMenuVersion;
-  public Integer getSampleMenuVersion() { return sampleMenuVersion; }
-  public void setSampleMenuVersion(Integer value) { sampleMenuVersion = value; }
+  public Integer getSampleMenuVersion() {
+    return sampleMenuVersion;
+  }
+  public void setSampleMenuVersion(Integer value) {
+    sampleMenuVersion = value;
+  }
 
   protected RestaurantEntity() {}
 
@@ -128,7 +142,9 @@ public class RestaurantEntity {
   public String getCategory() {
     return category;
   }
-  public void setCategory(String category) { this.category = category; }
+  public void setCategory(String category) {
+    this.category = category;
+  }
 
   public String getRating() {
     return rating;

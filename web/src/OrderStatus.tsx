@@ -7,5 +7,5 @@ export function statusLabel(status: Order['status'], t: Translate) {
 }
 export const activeOrder = (order: Order) => !['DELIVERED', 'CANCELLED'].includes(order.status);
 export function StatusBadge({ status, t }: { status: Order['status']; t: Translate }) {
-  return <span className={`status-badge status-${status.toLowerCase()}`}><i/>{statusLabel(status, t)}</span>;
+  return <span className={`status-badge status-${status.toLowerCase()}`}><i />{statusLabel(status, t)}</span>;
 }

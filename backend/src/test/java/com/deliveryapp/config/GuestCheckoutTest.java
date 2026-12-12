@@ -34,7 +34,8 @@ class GuestCheckoutTest {
 
   @Test
   void historyDetailsStaffAndSuppliedCredentialsStillRequireAuthentication() throws Exception {
-    for (String path : new String[]{"/api/orders", "/api/orders/1", "/api/admin/orders"}) {
+    for (String path : new String[]{
+      "/api/orders", "/api/orders/1", "/api/admin/orders"}) {
       var response = new MockHttpServletResponse();
       filter.doFilter(new MockHttpServletRequest("GET", path), response,
         (request, result) -> fail("Protected request passed authentication"));

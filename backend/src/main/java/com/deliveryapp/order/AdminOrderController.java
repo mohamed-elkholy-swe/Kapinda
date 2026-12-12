@@ -29,7 +29,10 @@ public class AdminOrderController {
     @PathVariable String id,
     @RequestParam OrderStatus status
   ) {
-    accountService.requireRole(authenticatedUser, AccountRole.ADMIN);
+    var account = accountService.requireRole(authenticatedUser, AccountRole.ADMIN);
+    if (account.getRole() != AccountRole.ADMIN) {
+      throw new SecurityException("Only an admin can override order statuses.");
+    }
     return orderService.updateStatus(id, status, authenticatedUser.uid());
   }
 }

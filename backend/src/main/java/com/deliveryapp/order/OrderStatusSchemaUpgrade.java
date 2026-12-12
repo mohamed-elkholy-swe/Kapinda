@@ -13,7 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class OrderStatusSchemaUpgrade implements ApplicationRunner {
   private final JdbcTemplate jdbc;
 
-  public OrderStatusSchemaUpgrade(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+  public OrderStatusSchemaUpgrade(JdbcTemplate jdbc) {
+    this.jdbc = jdbc;
+  }
 
   @Override
   @Transactional

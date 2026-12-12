@@ -73,6 +73,7 @@ public class AdminRestaurantController {
   @ResponseStatus(HttpStatus.CREATED)
   public MenuItem addMenuItem(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String restaurantId, @Valid @RequestBody SaveMenuItemRequest request) {
     requireAdmin(authenticatedUser);
+    request.validateEditorFields();
     return restaurantService.addMenuItem(restaurantId, request);
   }
 
@@ -86,6 +87,7 @@ public class AdminRestaurantController {
   @PutMapping("/{restaurantId}/menu/{itemId}")
   public MenuItem updateMenuItem(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String restaurantId, @PathVariable String itemId, @Valid @RequestBody SaveMenuItemRequest request) {
     requireAdmin(authenticatedUser);
+    request.validateEditorFields();
     return restaurantService.updateMenuItem(restaurantId, itemId, request);
   }
 

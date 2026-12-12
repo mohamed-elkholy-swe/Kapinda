@@ -26,17 +26,14 @@ public final class MenuCategoryCatalog {
     return RestaurantCategoryService.normalize(category.nameAr()).equals(key)
       || category.nameEn() != null && RestaurantCategoryService.normalize(category.nameEn()).equals(key);
   }
-  static String resolveOrCreate(RestaurantEntity restaurant, String value) {
-    if (value == null || value.isBlank()) return null;
-    String name = value.trim();
+  static String requireExistingBulkCategory(RestaurantEntity restaurant, String value) {
+    String key = value == null ? "" : value.trim();
     var definitions = list(restaurant);
-    return definitions.stream().filter(category -> category.id().equals(name)).findFirst()
-      .or(() -> definitions.stream().filter(category -> matches(category, name)).findFirst())
+    return definitions.stream().filter(category -> category.id().equals(key)).findFirst()
+      .or(() -> definitions.stream().filter(category -> matches(category, key)).findFirst())
       .map(MenuCategoryDefinition::id)
-      .orElseGet(() -> {
-        add(restaurant, name, null);
-        return name;
-      });
+      .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+        "Choose an existing menu category before importing: " + key));
   }
   public static void add(RestaurantEntity restaurant, String nameAr, String nameEn) {
     var definitions = list(restaurant);

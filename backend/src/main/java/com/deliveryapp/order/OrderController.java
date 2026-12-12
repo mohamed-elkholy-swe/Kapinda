@@ -24,22 +24,29 @@ public class OrderController {
     this.accountService = accountService;
   }
 
+  @PostMapping("/delivery-quote")
+  public DeliveryRouting.Quote quote(@RequestAttribute AuthenticatedUser authenticatedUser,
+      @Valid @RequestBody DeliveryRouting.Request request) {
+    accountService.requireShoppingAccess(authenticatedUser);
+    return orderService.quote(request);
+  }
+
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public OrderResponse create(@RequestAttribute(required = false) AuthenticatedUser authenticatedUser, @Valid @RequestBody CreateOrderRequest request) {
-    if (authenticatedUser != null) accountService.requireActive(authenticatedUser);
+    if (authenticatedUser != null) accountService.requireShoppingAccess(authenticatedUser);
     return orderService.create(authenticatedUser == null ? null : authenticatedUser.uid(), request);
   }
 
   @GetMapping("/{id}")
   public OrderResponse findById(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String id) {
-    accountService.requireActive(authenticatedUser);
+    accountService.requireShoppingAccess(authenticatedUser);
     return orderService.findByIdForCustomer(authenticatedUser.uid(), id);
   }
 
   @GetMapping
   public java.util.List<OrderResponse> history(@RequestAttribute AuthenticatedUser authenticatedUser) {
-    accountService.requireActive(authenticatedUser);
+    accountService.requireShoppingAccess(authenticatedUser);
     return orderService.findAllForCustomer(authenticatedUser.uid());
   }
 }

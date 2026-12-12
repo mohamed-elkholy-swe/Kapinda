@@ -12,12 +12,19 @@ public class RestaurantCategoryEntity {
   @Column(unique = true, length = 100) private String nameEnKey;
   protected RestaurantCategoryEntity() {}
   public RestaurantCategoryEntity(String id, String nameAr, String nameEn) {
-    this.id = id; this.nameAr = nameAr.trim();
+    this.id = id;
+    this.nameAr = nameAr.trim();
     this.nameEn = nameEn == null || nameEn.isBlank() ? null : nameEn.trim();
     this.nameArKey = RestaurantCategoryService.normalize(this.nameAr);
     this.nameEnKey = this.nameEn == null ? null : RestaurantCategoryService.normalize(this.nameEn);
   }
-  public String getId() { return id; }
-  public String getNameAr() { return nameAr; }
-  public String getNameEn() { return nameEn; }
+  public String getId() {
+    return id;
+  }
+  public String getNameAr() {
+    return nameAr;
+  }
+  public String getNameEn() {
+    return nameEn;
+  }
 }

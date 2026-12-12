@@ -9,7 +9,16 @@ export const diagnosticEvents = [
   'api.succeeded', 'api.failed', 'ui.action.failed',
 ] as const;
 export type DiagnosticEvent = typeof diagnosticEvents[number];
-type Details = { code?: string; status?: number; elapsedMs?: number; method?: string; path?: string };
+type Details = {
+  code?: string;
+  status?: number;
+  elapsedMs?: number;
+  method?: string;
+  hasBody?: boolean;
+  hasQuery?: boolean;
+  protectedRequest?: boolean;
+  result?: 'empty' | 'null' | 'array' | 'object' | 'scalar';
+};
 
 export function errorCode(error: unknown): string | undefined {
   if (typeof error !== 'object' || error === null || !('code' in error)) return undefined;
@@ -28,14 +37,19 @@ export function safeDiagnostic(input: unknown): { event: DiagnosticEvent; detail
   if (typeof source.status === 'number' && Number.isInteger(source.status) && source.status >= 100 && source.status <= 599) details.status = source.status;
   if (typeof source.elapsedMs === 'number' && Number.isFinite(source.elapsedMs) && source.elapsedMs >= 0) details.elapsedMs = Math.round(source.elapsedMs);
   if (typeof source.method === 'string' && /^(GET|POST|PUT|PATCH|DELETE)$/.test(source.method)) details.method = source.method;
-  if (typeof source.path === 'string' && /^\/[a-zA-Z0-9/_:-]{1,120}$/.test(source.path)) details.path = source.path;
+  for (const key of ['hasBody', 'hasQuery', 'protectedRequest'] as const) {
+    const value = source[key];
+    if (typeof value === 'boolean') details[key] = value;
+  }
+  const result = source.result;
+  if (result === 'empty' || result === 'null' || result === 'array' || result === 'object'
+    || result === 'scalar') details.result = result;
   return { event: record.event as DiagnosticEvent, details };
 }
 
 export function diagnostic(event: DiagnosticEvent, details: Details = {}) {
-  if (!import.meta.env.DEV) return;
+  if (!import.meta.env.DEV || import.meta.env.MODE !== 'debug') return;
   const entry = safeDiagnostic({ event, details })!;
-  const write = event.endsWith('.failed') || event.endsWith('.missing') ? console.warn : console.info;
-  write(`[Kapinda] ${new Date().toISOString()} ${event}`, entry.details);
+  console.debug(`[Kapinda] ${new Date().toISOString()} ${event}`, entry.details);
   import.meta.hot?.send('qanater:diagnostic', entry);
 }

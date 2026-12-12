@@ -20,13 +20,15 @@ class CustomerHistoryIsolationTest {
     verify(repository, never()).findAll();
   }
   @Test void historyResponseIsBoundToVerifiedIdentityAndCannotBeCached() {
-    var accounts = mock(AccountService.class); var orders = mock(OrderService.class);
+    var accounts = mock(AccountService.class);
+    var orders = mock(OrderService.class);
     var response = mock(HttpServletResponse.class);
     var user = new AuthenticatedUser("new-customer", "new@example.test");
     when(orders.findAllForCustomer("new-customer")).thenReturn(List.of());
     var result = new CustomerHistoryController(accounts, orders).history(user, response);
-    assertEquals("new-customer", result.accountUid()); assertTrue(result.orders().isEmpty());
-    verify(accounts).requireActive(user);
+    assertEquals("new-customer", result.accountUid());
+    assertTrue(result.orders().isEmpty());
+    verify(accounts).requireShoppingAccess(user);
     verify(response).setHeader("Cache-Control", "no-store, private");
   }
   @Test void blankIdentityCannotFallBackToThePlatformOrderList() {

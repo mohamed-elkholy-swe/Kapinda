@@ -11,12 +11,20 @@ public class MenuCategoryDefinitionsConverter implements AttributeConverter<List
   private static final ObjectMapper MAPPER = new ObjectMapper();
   public String convertToDatabaseColumn(List<MenuCategoryDefinition> value) {
     if (value == null) return null;
-    try { return MAPPER.writeValueAsString(value); }
-    catch (Exception e) { throw new IllegalArgumentException("Cannot encode menu categories", e); }
+    try {
+      return MAPPER.writeValueAsString(value);
+    }
+    catch (Exception e) {
+      throw new IllegalArgumentException("Cannot encode menu categories", e);
+    }
   }
   public List<MenuCategoryDefinition> convertToEntityAttribute(String value) {
     if (value == null || value.isBlank()) return List.of();
-    try { return MAPPER.readValue(value, new TypeReference<List<MenuCategoryDefinition>>() {}); }
-    catch (Exception e) { throw new IllegalArgumentException("Cannot decode menu categories", e); }
+    try {
+      return MAPPER.readValue(value, new TypeReference<List<MenuCategoryDefinition>>() {});
+    }
+    catch (Exception e) {
+      throw new IllegalArgumentException("Cannot decode menu categories", e);
+    }
   }
 }

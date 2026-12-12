@@ -9,10 +9,10 @@ const { safeDiagnostic, errorCode } = await import(`data:text/javascript;base64,
 
 test('retains useful failure metadata and discards credentials and personal data', () => {
   const entry = safeDiagnostic({ event: 'api.failed', token: 'secret', details: {
-    method: 'GET', path: '/account/me', status: 503, elapsedMs: 12.8,
+    method: 'GET', path: '/account/me', status: 503, elapsedMs: 12.8, hasBody: false, hasQuery: true,
     authorization: 'Bearer secret', email: 'private@example.test', body: { password: 'secret' },
   } });
-  assert.deepEqual(entry, { event: 'api.failed', details: { method: 'GET', path: '/account/me', status: 503, elapsedMs: 13 } });
+  assert.deepEqual(entry, { event: 'api.failed', details: { method: 'GET', status: 503, elapsedMs: 13, hasBody: false, hasQuery: true } });
   assert.ok(!JSON.stringify(entry).includes('secret'));
 });
 
@@ -20,7 +20,8 @@ test('rejects unknown events, query strings, and malformed metadata', () => {
   assert.equal(safeDiagnostic({ event: 'private@example.test' }), null);
   assert.equal(safeDiagnostic(null), null);
   assert.deepEqual(safeDiagnostic({ event: 'api.failed', details: {
-    path: '/account/me?token=secret', method: 'GET\nsecret', code: 'auth/internal-error\nsecret', status: 999, elapsedMs: NaN,
+    path: '/account/me?token=secret', method: 'GET\nsecret', code: 'auth/internal-error\nsecret',
+    status: 999, elapsedMs: NaN, hasBody: 'true', result: { token: 'secret' },
   } }), { event: 'api.failed', details: {} });
 });
 

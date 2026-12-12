@@ -1,21 +1,180 @@
-import { useState, type FormEvent } from 'react';
-import type { User } from 'firebase/auth';
-import { api } from './api';
+import { useRef, useState, type FormEvent } from 'react';
+import { signOut, type User } from 'firebase/auth';
+import { api, auth } from './api';
 import Avatar from './Avatar';
+import Icon from './Icon';
+import PushSettings from './PushSettings';
 import { roleLabel } from './UserAccess';
-import Orders, { type Translate } from './Orders';
+import type { Translate } from './Orders';
 import type { Account } from './types';
+import './profile.css';
 
-type Props = { user: User; account: Account | null; t: Translate; money: (n: number) => string; onSaved: (account: Account) => void; onOrders: () => void; onOpen: (id: string) => void; onBrowse: () => void; onLogout: () => void };
-export default function Profile({ user, account, t, money, onSaved, onOrders, onOpen, onBrowse, onLogout }: Props) {
-  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState(false);
+type Props = {
+  user: User;
+  account: Account | null;
+  t: Translate;
+  onSaved: (account: Account) => void;
+  onOrders: () => void;
+  ordersLabel: string;
+  onLocations: () => void;
+  savedLocationCount?: number;
+  editOnOpen?: boolean;
+  onRemoved: () => void;
+  onLogout: () => void;
+};
+
+export default function Profile({ user, account, t, onSaved, onOrders, ordersLabel, onLocations, savedLocationCount, editOnOpen = false, onRemoved, onLogout }: Props) {
+  const [editing, setEditing] = useState(editOnOpen);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [error, setError] = useState('');
+  const [removeError, setRemoveError] = useState('');
+  const [saved, setSaved] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
   const name = account?.displayName || user.displayName || '';
+  const email = account?.email || user.email || '';
+  const phone = account?.phoneNumber || user.phoneNumber || '';
+  const missing = t('غير مضاف', 'Not added');
+
   async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const data = new FormData(event.currentTarget);
-    setBusy(true); setError(''); setSaved(false);
-    try { const next = await api<Account>('/account/me', { method: 'PUT', body: JSON.stringify({ displayName: String(data.get('name')).trim(), phoneNumber: String(data.get('phone')).trim() }) }, true); onSaved(next); setSaved(true); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Could not save profile'); }
-    finally { setBusy(false); }
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setSaving(true);
+    setError('');
+    try {
+      const next = await api<Account>('/account/me', {
+        method: 'PUT',
+        body: JSON.stringify({ displayName: String(data.get('name')).trim(), phoneNumber: String(data.get('phone')).trim() }),
+      }, true);
+      onSaved(next);
+      setEditing(false);
+      setSaved(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('تعذّر حفظ البيانات.', 'Could not save your details.'));
+    } finally {
+      setSaving(false);
+    }
   }
-  return <section className="page profile-page"><span className="eyebrow">{t('مساحتك في كابيندا', 'YOUR PLACE AT THE KAPINDA TABLE')}</span><h1>{t('حسابي', 'My account')}</h1><div className="profile-layout"><aside className="profile-identity panel"><Avatar key={user.uid} uid={user.uid} large/><h2>{name || t('أهلاً بيك', 'Welcome home')}</h2><p className="email-text" dir="ltr">{account?.email || user.email}</p><span className="member-tag">{account ? roleLabel(account.role, t) : t('من أهل كابيندا', 'Part of the neighbourhood')}</span>{account && <button className="full" onClick={onOrders}>{t('كل طلباتي', 'All my orders')} ↗</button>}<button className="text-button full danger" onClick={onLogout}>{t('تسجيل الخروج', 'Sign out')}</button></aside><div className="profile-content"><form className="panel form" onSubmit={save} key={account?.uid || user.uid}><div className="section-heading"><div><h2>{t('بياناتك الشخصية', 'Personal details')}</h2><p className="muted">{t('خلّي بياناتك محدثة عشان نوصلك بسهولة.', 'A few details to make every delivery easier.')}</p><span className="detail-icon">♙</span></div></div><label>{t('الاسم', 'Full name')}<input name="name" defaultValue={name} required maxLength={100} autoComplete="name" placeholder={t('تحب نناديك بإيه؟', 'What should we call you?')}/></label><label>{t('البريد الإلكتروني', 'Email address')}<input value={account?.email || user.email || ''} readOnly type="email" dir="ltr"/><small className="muted">{t('مرتبط بحساب تسجيل الدخول الخاص بك.', 'Connected to your sign-in account.')}</small></label><label>{t('رقم الموبايل', 'Phone number')}<input name="phone" type="tel" defaultValue={account?.phoneNumber || user.phoneNumber || ''} required minLength={10} maxLength={20} pattern="[+0-9 ()-]{10,20}" autoComplete="tel" placeholder="01xxxxxxxxx" dir="ltr"/></label>{error && <p className="alert" role="alert">{error}</p>}{saved && <p className="success-note" role="status">✓ {t('تم حفظ بياناتك بنجاح', 'Your details are saved')}</p>}<div className="form-actions"><span className="muted">{t('بياناتك ظاهرة لك فقط.', 'Your profile is visible only to you.')}</span><button className="primary" disabled={busy || !account}>{busy ? t('جاري الحفظ…', 'Saving…') : t('حفظ التغييرات', 'Save changes')}</button></div></form>{account && <><Orders accountUid={user.uid} t={t} money={money} compact onOpen={onOpen} onBrowse={onBrowse}/><button className="text-button full" onClick={onOrders}>{t('عرض سجل الطلبات بالكامل', 'View your complete order history')} ↗</button></>}</div></div></section>;
+
+  async function removeAccount() {
+    setRemoving(true);
+    setRemoveError('');
+    try {
+      await api('/account/me', { method: 'DELETE' }, true);
+      if (auth?.currentUser?.uid === user.uid) await signOut(auth);
+      onRemoved();
+    } catch {
+      setRemoveError(t('تعذّر إكمال حذف الحساب. حاول مرة أخرى.', 'Could not complete account removal. Try again.'));
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  return <section className="page citrus-profile">
+    <h1>{t('حسابي', 'My account')}</h1>
+    <header className="citrus-profile-hero">
+      <Avatar uid={user.uid} large />
+      <div>
+        <h2>{name || t('أهلاً بيك', 'Welcome home')}</h2>
+        {(email || phone) && <bdi>{email || phone}</bdi>}
+        {account && account.role !== 'CUSTOMER' && <small>{roleLabel(account.role, t)}</small>}
+      </div>
+    </header>
+
+    {account && <div className="citrus-profile-shortcuts">
+      <button type="button" onClick={onOrders}><Icon name="orders" size={27} />{ordersLabel}</button>
+      <button
+        type="button"
+        aria-expanded={notificationsOpen}
+        aria-controls="profile-notifications"
+        onClick={() => setNotificationsOpen(open => !open)}
+      >
+        <Icon name="bell" size={27} />{t('الإشعارات', 'Notifications')}
+      </button>
+    </div>}
+    {account && <div id="profile-notifications" hidden={!notificationsOpen}>
+      {notificationsOpen && <PushSettings t={t} manage />}
+    </div>}
+
+    <section className="panel citrus-profile-details" aria-labelledby="profile-details-title">
+      <div className="citrus-profile-heading">
+        <h2 id="profile-details-title">{t('بياناتك الشخصية', 'Personal details')}</h2>
+        {account && !editing && <button type="button" className="text-button" onClick={() => {
+          setEditing(true);
+          setSaved(false);
+          setError('');
+        }}>
+          <Icon name="edit" size={17} />{t('تعديل', 'Edit')}
+        </button>}
+      </div>
+      {editing ? <form className="form citrus-profile-form" onSubmit={save}>
+        <label>{t('الاسم بالكامل', 'Full name')}
+          <input name="name" defaultValue={name} required maxLength={100} autoComplete="name" />
+        </label>
+        <label>{t('رقم الموبايل', 'Phone number')}
+          <input
+            name="phone"
+            type="tel"
+            defaultValue={phone}
+            required
+            minLength={10}
+            maxLength={20}
+            pattern="[+0-9 \(\)\-]{10,20}"
+            autoComplete="tel"
+            dir="ltr"
+          />
+        </label>
+        {error && <p className="alert" role="alert">{error}</p>}
+        <div className="citrus-profile-buttons">
+          <button type="button" disabled={saving} onClick={() => setEditing(false)}>{t('إلغاء', 'Cancel')}</button>
+          <button className="primary" disabled={saving}>{saving ? t('جاري الحفظ…', 'Saving…') : t('حفظ التغييرات', 'Save changes')}</button>
+        </div>
+      </form> : <dl className="citrus-profile-fields">
+        <div><Icon name="user" /><div><dt>{t('الاسم بالكامل', 'Full name')}</dt><dd>{name || missing}</dd></div></div>
+        {email && <div><Icon name="lock" /><div><dt>{t('البريد الإلكتروني', 'Email address')}</dt><dd><bdi>{email}</bdi></dd></div></div>}
+        <div><Icon name="phone" /><div><dt>{t('رقم الموبايل', 'Phone number')}</dt><dd><bdi>{phone || missing}</bdi></dd></div></div>
+      </dl>}
+      {saved && <p className="success-note" role="status">{t('تم حفظ بياناتك', 'Your details are saved')}</p>}
+    </section>
+
+    {account && <button type="button" className="citrus-profile-locations" onClick={onLocations}>
+      <span className="citrus-profile-location-icon"><Icon name="pin" /></span>
+      <span className="citrus-profile-location-label">{t('الأماكن المحفوظة', 'Saved locations')}</span>
+      {savedLocationCount !== undefined && <small>{savedLocationCount}</small>}
+      <Icon name="arrow" size={18} />
+    </button>}
+
+    <div className="panel citrus-profile-actions">
+      <button type="button" onClick={onLogout}><Icon name="logout" />{t('تسجيل الخروج', 'Sign out')}</button>
+      {account && <button
+        type="button"
+        className="citrus-profile-danger"
+        onClick={() => {
+          setRemoveError('');
+          dialog.current?.showModal();
+        }}
+      >
+        <Icon name="trash" />{t('حذف الحساب', 'Remove account')}
+      </button>}
+    </div>
+
+    <dialog
+      ref={dialog}
+      className="panel citrus-profile-dialog"
+      aria-labelledby="remove-account-title"
+      aria-describedby="remove-account-description"
+      onCancel={event => { if (removing) event.preventDefault(); }}
+    >
+      <h2 id="remove-account-title">{t('حذف حسابك؟', 'Remove your account?')}</h2>
+      <p id="remove-account-description">{t('سيتم حذف بيانات ملفك الشخصي ومفضلاتك وأماكنك المحفوظة، وتسجيل خروجك. تحتفظ كابيندا بسجلات الطلبات. لا يمكن التراجع عن الحذف.', 'Your profile, favorites, and saved locations will be removed and you’ll be signed out. Kapinda keeps order records. Account removal is permanent.')}</p>
+      {removeError && <p className="alert" role="alert">{removeError}</p>}
+      <div className="citrus-profile-buttons">
+        <button type="button" autoFocus disabled={removing} onClick={() => dialog.current?.close()}>{t('إلغاء', 'Cancel')}</button>
+        <button type="button" className="citrus-profile-confirm" disabled={removing} onClick={() => void removeAccount()}>
+          {removing ? t('جاري الحذف…', 'Removing…') : t('حذف الحساب', 'Remove account')}
+        </button>
+      </div>
+    </dialog>
+  </section>;
 }

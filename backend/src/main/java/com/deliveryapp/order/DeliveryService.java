@@ -8,11 +8,18 @@ import org.springframework.transaction.annotation.Transactional;
 public class DeliveryService {
   private com.deliveryapp.notification.NotificationService notifications;
   @org.springframework.beans.factory.annotation.Autowired
-  public void setNotifications(com.deliveryapp.notification.NotificationService notifications) { this.notifications=notifications; }
-  private void notifyOrder(OrderEntity order, String actorUid) { if(notifications!=null) notifications.record(order, actorUid); }
+  public void setNotifications(com.deliveryapp.notification.NotificationService notifications) {
+    this.notifications=notifications;
+  }
+  private void notifyOrder(OrderEntity order, String actorUid) {
+    if(notifications!=null) notifications.record(order, actorUid);
+  }
   private final OrderRepository repository;
   private final OrderService orders;
-  public DeliveryService(OrderRepository repository, OrderService orders) { this.repository = repository; this.orders = orders; }
+  public DeliveryService(OrderRepository repository, OrderService orders) {
+    this.repository = repository;
+    this.orders = orders;
+  }
   public record Task(boolean assignedToMe, boolean assignedToOther, boolean canClaim, boolean canUpdate, OrderResponse order) {}
   @Transactional(readOnly = true)
   public List<Task> list(String uid) {
@@ -23,22 +30,21 @@ public class DeliveryService {
     var source = supervisor ? repository.findAll().stream()
       .filter(order -> order.getDeliveryPersonUid() != null || java.util.Set.of(OrderStatus.PLACED, OrderStatus.ACCEPTED, OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED).contains(order.getStatus()))
       .sorted(java.util.Comparator.comparing(OrderEntity::getCreatedAt).reversed()).toList() : repository.findDeliveryTasks(uid);
-    return tasks(source, uid, supervisor, false);
+    return tasks(source, uid, supervisor);
   }
   @Transactional(readOnly = true)
   public List<Task> listAll(String uid, boolean supervisor) {
+    if (!supervisor) return list(uid, false);
     var source = repository.findAll().stream()
       .sorted(java.util.Comparator.comparing(OrderEntity::getCreatedAt).reversed()).toList();
-    return tasks(source, uid, supervisor, true);
+    return tasks(source, uid, true);
   }
-  private List<Task> tasks(List<OrderEntity> source, String uid, boolean supervisor, boolean fullDetails) {
+  private List<Task> tasks(List<OrderEntity> source, String uid, boolean supervisor) {
     return source.stream().map(order -> {
       boolean mine = uid.equals(order.getDeliveryPersonUid());
       boolean assigned = order.getDeliveryPersonUid() != null;
-      OrderResponse full = orders.toResponse(order);
-      OrderResponse visible = mine || supervisor || fullDetails ? full : new OrderResponse(full.id(), full.status(), "", "", full.area(), full.items(), full.subtotal(), full.deliveryFee(), full.total(), full.createdAt(), false, full.customerName(), full.deliveryAssigned(), full.deliveryPersonName(), full.deliveryPersonPhone());
       return new Task(mine, assigned && !mine, !assigned && order.getStatus() == OrderStatus.READY,
-        assigned && (mine || supervisor) && (order.getStatus() == OrderStatus.READY || order.getStatus() == OrderStatus.OUT_FOR_DELIVERY), visible);
+        assigned && (mine || supervisor) && (order.getStatus() == OrderStatus.READY || order.getStatus() == OrderStatus.OUT_FOR_DELIVERY), orders.toResponse(order));
     }).toList();
   }
   @Transactional

@@ -8,26 +8,44 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class MenuCategoriesTest {
-  @Test void bulkImportCreatesMissingCategoriesAndReusesExistingAliases() {
+  @Test void bulkImportRejectsUnsavedCategoriesBeforeAddingAnyItems() {
     var entities = mock(RestaurantRepository.class);
     var entity = restaurant("r");
     when(entities.findForUpdate("r")).thenReturn(Optional.of(entity));
     var service = new RestaurantService(entities, mock(MenuItemRepository.class), mock(RestaurantCategoryService.class));
-    MenuCategoryCatalog.add(entity, "Beverages", "Drinks");
+    MenuCategoryCatalog.add(entity, "مشروبات", "Drinks");
+    var tea = new BulkMenuItemRequest.Item("شاي", "Tea", 20, "drinks", "https://example.com/tea.jpg");
+    var fries = new BulkMenuItemRequest.Item("بطاطس", "Fries", 30, "Sides", "https://example.com/fries.jpg");
 
-    var items = service.addMenuItems("r", List.of(
-      new SaveMenuItemRequest("Tea", "", 20, null, "drinks"),
-      new SaveMenuItemRequest("Fries", "", 30, null, " Sides "),
-      new SaveMenuItemRequest("Onion rings", "", 40, null, "sides"),
-      new SaveMenuItemRequest("Daily special", "", 50, null, null)));
+    assertThrows(ResponseStatusException.class, () -> service.addMenuItems("r", List.of(tea, fries)));
+    assertTrue(entity.getMenu().isEmpty());
+    assertEquals(1, MenuCategoryCatalog.list(entity).size());
 
-    assertEquals("Beverages", items.get(0).category());
-    assertEquals("Sides", items.get(1).category());
-    assertEquals("Sides", items.get(2).category());
-    assertNull(items.get(3).category());
-    assertEquals(List.of("Beverages", "Sides"), MenuCategoryCatalog.list(entity).stream().map(MenuCategoryDefinition::id).toList());
+    var item = service.addMenuItems("r", List.of(tea)).get(0);
+    assertEquals("مشروبات", item.category());
+    assertEquals("شاي", item.nameAr());
+    assertEquals("Tea", item.nameEn());
+    assertEquals(20, item.price());
+    assertEquals("https://example.com/tea.jpg", item.photoUrl());
+    assertEquals("", item.description());
   }
-  private RestaurantEntity restaurant(String id) { return new RestaurantEntity(id, "Kitchen", "food", "New", "30", 0, "restaurant"); }
+
+  @Test void bulkRowsRequireBothNamesPriceCategoryAndSecurePhotoUrl() {
+    try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+      var validator = factory.getValidator();
+      var invalid = new BulkMenuItemRequest(List.of(new BulkMenuItemRequest.Item("", "", null, "", "")));
+      var fields = validator.validate(invalid).stream()
+        .map(violation -> violation.getPropertyPath().toString()).toList();
+      for (var field : List.of("nameAr", "nameEn", "price", "category", "photoUrl")) {
+        assertTrue(fields.contains("items[0]." + field), field);
+      }
+      var insecure = new BulkMenuItemRequest.Item("شاي", "Tea", 20, "Drinks", "http://example.com/tea.jpg");
+      assertFalse(validator.validate(insecure).isEmpty());
+    }
+  }
+  private RestaurantEntity restaurant(String id) {
+    return new RestaurantEntity(id, "Kitchen", "food", "New", "30", 0, "restaurant");
+  }
 
   @Test void savesBilingualCategoriesAndArabicOnlyCategoriesWithoutDuplicates() {
     var entity = restaurant("r");
@@ -46,7 +64,8 @@ class MenuCategoriesTest {
   @Test void legacyNamesCanGainTranslationsWithoutBreakingExistingItems() {
     var entity = restaurant("r");
     var item = new MenuItemEntity("dish", "Tea", "", 20);
-    item.setCategory("Drinks"); entity.addMenuItem(item);
+    item.setCategory("Drinks");
+    entity.addMenuItem(item);
     MenuCategoryCatalog.add(entity, "مشروبات", "Drinks");
     var category = MenuCategoryCatalog.list(entity).get(0);
     assertEquals("Drinks", category.id());
@@ -69,7 +88,8 @@ class MenuCategoriesTest {
     when(items.findById(item.id())).thenReturn(Optional.of(stored));
     assertThrows(ResponseStatusException.class, () -> service.updateMenuItem("r", item.id(), new SaveMenuItemRequest("Tea", "", 20, null, "Unsaved")));
     service.deleteMenuCategory("r", "مشروبات");
-    assertEquals(1, entity.getMenu().size()); assertNull(stored.getCategory());
+    assertEquals(1, entity.getMenu().size());
+    assertNull(stored.getCategory());
     assertTrue(entity.getDetails().menuCategoryDefinitions.isEmpty());
     assertTrue(MenuCategoryCatalog.list(entity).isEmpty());
   }

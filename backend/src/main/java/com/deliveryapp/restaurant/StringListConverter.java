@@ -10,12 +10,20 @@ public class StringListConverter implements AttributeConverter<List<String>, Str
   private static final ObjectMapper MAPPER = new ObjectMapper();
   public String convertToDatabaseColumn(List<String> value) {
     if (value == null) return null;
-    try { return MAPPER.writeValueAsString(value); }
-    catch (Exception e) { throw new IllegalArgumentException("Cannot encode menu images", e); }
+    try {
+      return MAPPER.writeValueAsString(value);
+    }
+    catch (Exception e) {
+      throw new IllegalArgumentException("Cannot encode menu images", e);
+    }
   }
   public List<String> convertToEntityAttribute(String value) {
     if (value == null || value.isBlank()) return List.of();
-    try { return MAPPER.readValue(value, new TypeReference<List<String>>() {}); }
-    catch (Exception e) { throw new IllegalArgumentException("Cannot decode menu images", e); }
+    try {
+      return MAPPER.readValue(value, new TypeReference<List<String>>() {});
+    }
+    catch (Exception e) {
+      throw new IllegalArgumentException("Cannot decode menu images", e);
+    }
   }
 }

@@ -14,9 +14,10 @@ class OrderHistoryTest {
     OrderService orders = mock(OrderService.class);
     AccountService accounts = mock(AccountService.class);
     AuthenticatedUser user = new AuthenticatedUser("customer-a", "a@example.test");
+    when(accounts.requireShoppingAccess(user)).thenReturn(new AccountEntity(user.uid(), user.email(), AccountRole.CUSTOMER, AccountStatus.ACTIVE));
     when(orders.findAllForCustomer("customer-a")).thenReturn(List.of());
     assertTrue(new OrderController(orders, accounts).history(user).isEmpty());
-    verify(accounts).requireActive(user);
+    verify(accounts).requireShoppingAccess(user);
     verify(orders).findAllForCustomer("customer-a");
     verifyNoMoreInteractions(orders);
   }
@@ -36,7 +37,7 @@ class OrderHistoryTest {
     OrderService orders = mock(OrderService.class);
     AccountService accounts = mock(AccountService.class);
     AuthenticatedUser user = new AuthenticatedUser("admin", "admin@example.test");
-    doThrow(new SecurityException("Access denied")).when(accounts).requireActive(user);
+    doThrow(new SecurityException("Access denied")).when(accounts).requireShoppingAccess(user);
     assertThrows(SecurityException.class, () -> new OrderController(orders, accounts).history(user));
     verifyNoInteractions(orders);
   }

@@ -12,8 +12,18 @@ import org.springframework.core.env.*;
 
 /** Reads local credentials without copying them into application.properties or Windows settings. */
 public class LocalDotEnvEnvironment implements EnvironmentPostProcessor, Ordered {
-  private static final Set<String> KEYS = Set.of("DATABASE_URL", "DATABASE_USERNAME", "DATABASE_PASSWORD", "FIREBASE_PROJECT_ID", "FIREBASE_CREDENTIALS_PATH", "DELIVERY_ADMIN_EMAILS", "DELIVERY_SUPPORT_PHONE");
-  @Override public int getOrder() { return ConfigDataEnvironmentPostProcessor.ORDER + 1; }
+  private static final Set<String> KEYS = Set.of(
+    "DATABASE_URL", "DATABASE_USERNAME", "DATABASE_PASSWORD",
+    "FIREBASE_PROJECT_ID", "FIREBASE_CREDENTIALS_PATH",
+    "DELIVERY_ADMIN_EMAILS", "DELIVERY_SUPPORT_PHONE", "KAPINDA_METHOD_LOG_LEVEL",
+    "GEOAPIFY_API_KEY", "KAPINDA_ROUTING_BASE_URL",
+    "PHONE_LOGIN_ENABLED", "PHONE_LOGIN_HOURLY_LIMIT", "PHONE_OTP_SECRET",
+    "WHATSAPP_LOGIN_ENABLED", "WHATSAPP_LOGIN_HOURLY_LIMIT", "WHATSAPP_OTP_SECRET",
+    "ZADX_BASE_URL", "ZADX_API_KEY", "ZADX_API_SECRET"
+  );
+  @Override public int getOrder() {
+    return ConfigDataEnvironmentPostProcessor.ORDER + 1;
+  }
   @Override public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
     Path cwd = Path.of("").toAbsolutePath().normalize();
     String explicit = environment.getProperty("delivery.env-file", environment.getProperty("DELIVERY_ENV_FILE", ""));
@@ -55,9 +65,7 @@ public class LocalDotEnvEnvironment implements EnvironmentPostProcessor, Ordered
     if (credentials instanceof String value && !value.isBlank()) {
       Path path = Path.of(value);
       if (!path.isAbsolute()) {
-        Path folder = file.toAbsolutePath().normalize().getParent();
-        Path base = folder;
-        path = base.resolve(path);
+        path = file.toAbsolutePath().normalize().getParent().resolve(path);
       }
       result.put("FIREBASE_CREDENTIALS_PATH", path.toAbsolutePath().normalize().toString());
     }

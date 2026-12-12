@@ -34,7 +34,9 @@ class SubAdminAccessTest {
     verify(repository, never()).save(any());
   }
   @Test void subAdminCanManageAllOtherRolesAndRestaurantAssignments() {
-    setup(); when(restaurants.existsById("r1")).thenReturn(true); when(restaurants.existsById("r2")).thenReturn(true);
+    setup();
+    when(restaurants.existsById("r1")).thenReturn(true);
+    when(restaurants.existsById("r2")).thenReturn(true);
     assertEquals(AccountRole.DELIVERY, access.assign(sub, "customer", AccountRole.DELIVERY, Set.of()).role());
     assertEquals(Set.of("r1", "r2"), access.assign(sub, "customer", AccountRole.RESTAURANT, Set.of("r1", "r2")).restaurantIds());
     assertEquals(AccountRole.SUB_ADMIN, access.assign(sub, "customer", AccountRole.SUB_ADMIN, Set.of()).role());

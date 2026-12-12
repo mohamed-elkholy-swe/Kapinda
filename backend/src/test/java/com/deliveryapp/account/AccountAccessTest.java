@@ -39,7 +39,8 @@ class AccountAccessTest {
     verify(repository, never()).save(any());
   }
   @Test void customerCannotGrantThemselvesAdminOrSearchUsers() {
-    setup(); var customer = new AuthenticatedUser("staff", "staff@example.test");
+    setup();
+    var customer = new AuthenticatedUser("staff", "staff@example.test");
     assertThrows(SecurityException.class, () -> service.assign(customer, "staff", AccountRole.ADMIN, Set.of()));
     assertThrows(SecurityException.class, () -> service.search(customer, "", null));
     verify(repository, never()).save(any());

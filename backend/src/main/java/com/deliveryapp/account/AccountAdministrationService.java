@@ -13,7 +13,9 @@ public class AccountAdministrationService {
   private final AccountRepository repository;
   private final RestaurantRepository restaurants;
   public AccountAdministrationService(AccountService accounts, AccountRepository repository, RestaurantRepository restaurants) {
-    this.accounts = accounts; this.repository = repository; this.restaurants = restaurants;
+    this.accounts = accounts;
+    this.repository = repository;
+    this.restaurants = restaurants;
   }
   @Transactional(readOnly = true)
   public List<AccountResponse> search(AuthenticatedUser actor, String query, AccountRole role) {

@@ -9,11 +9,14 @@ function cleanRoute(url: URL) {
   const page = params.get('page') || 'browse';
   const section = params.get('admin') || 'overview';
   const active: Record<string, boolean> = {
-    restaurant: page === 'restaurant',
+    restaurant: page === 'restaurant' || page === 'reviews',
+    restaurantOffers: page === 'restaurant',
     admin: page === 'admin',
+    orderId: page === 'orders' || page === 'track',
     menuRestaurant: page === 'admin' && section === 'menu',
     editRestaurant: page === 'admin' && section === 'restaurant-form',
     deliveries: page === 'delivery',
+    staffOrder: page === 'delivery' || page === 'restaurantOrders' || (page === 'admin' && ['orders', 'overview'].includes(section)),
     managedRestaurant: page === 'workspace',
     restaurantTab: page === 'workspace' && !!params.get('managedRestaurant'),
   };
@@ -33,7 +36,10 @@ export default function useHistoryState<T extends string>(key: string, fallback:
   const read = () => new URLSearchParams(cleanRoute(new URL(location.href)).hash.slice(1)).get(key) as T || fallback;
   const [value, update] = useState<T>(read);
   useEffect(() => {
-    const sync = () => { cleanCurrentRoute(); update(read()); };
+    const sync = () => {
+      cleanCurrentRoute();
+      update(read());
+    };
     cleanCurrentRoute();
     window.addEventListener('popstate', sync);
     window.addEventListener('hashchange', sync);

@@ -8,7 +8,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class RestaurantRatingService {
   public record RatingRequest(@NotNull @Min(1) @Max(5) Integer stars, @Size(max = 2000) String feedback) {
-    public RatingRequest(Integer stars) { this(stars, null); }
+    public RatingRequest(Integer stars) {
+      this(stars, null);
+    }
   }
   public record RatingResponse(Integer myRating, String feedback) {}
   private final RestaurantRatingRepository ratings;
@@ -16,7 +18,9 @@ public class RestaurantRatingService {
   private final AccountService accounts;
 
   public RestaurantRatingService(RestaurantRatingRepository ratings, RestaurantRepository restaurants, AccountService accounts) {
-    this.ratings = ratings; this.restaurants = restaurants; this.accounts = accounts;
+    this.ratings = ratings;
+    this.restaurants = restaurants;
+    this.accounts = accounts;
   }
 
   public record PublicFeedback(int stars, String feedback, java.time.Instant updatedAt) {}

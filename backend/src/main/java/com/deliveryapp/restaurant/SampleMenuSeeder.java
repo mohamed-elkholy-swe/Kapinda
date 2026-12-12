@@ -11,7 +11,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Order(100)
 public class SampleMenuSeeder implements CommandLineRunner {
   private final RestaurantRepository repository;
-  public SampleMenuSeeder(RestaurantRepository repository) { this.repository = repository; }
+  public SampleMenuSeeder(RestaurantRepository repository) {
+    this.repository = repository;
+  }
   @Override @Transactional
   public void run(String... args) {
     for (RestaurantEntity restaurant : repository.findAll()) {

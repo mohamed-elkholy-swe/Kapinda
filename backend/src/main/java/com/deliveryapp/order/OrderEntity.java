@@ -17,6 +17,30 @@ import java.util.List;
 @Entity
 @Table(name = "orders")
 public class OrderEntity {
+  @Column(name = "discount_code", length = 32)
+  private String discountCode;
+
+  @Column(name = "location_notes", length = 500)
+  private String locationNotes;
+
+  public String getDiscountCode() { return discountCode; }
+  public String getLocationNotes() { return locationNotes; }
+  public void setLocationNotes(String value) {
+    locationNotes = value == null || value.isBlank() ? null : value.strip();
+  }
+
+  public void setDiscountCode(String discountCode) {
+    this.discountCode = discountCode;
+  }
+
+  @Column(name = "customer_notes", length = 1000)
+  private String notes;
+  public String getNotes() {
+    return notes;
+  }
+  public void setNotes(String value) {
+    notes = value == null ? null : value.strip();
+  }
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
@@ -99,14 +123,22 @@ public class OrderEntity {
     return customerPhone;
   }
 
-  public String getCustomerName() { return customerName; }
-  public void setCustomerName(String name) { this.customerName = name; }
+  public String getCustomerName() {
+    return customerName;
+  }
+  public void setCustomerName(String name) {
+    this.customerName = name;
+  }
 
   public String getCustomerUid() {
     return customerUid;
   }
-  public String getDeliveryPersonUid() { return deliveryPersonUid; }
-  public void assignDeliveryPerson(String uid) { this.deliveryPersonUid = uid; }
+  public String getDeliveryPersonUid() {
+    return deliveryPersonUid;
+  }
+  public void assignDeliveryPerson(String uid) {
+    this.deliveryPersonUid = uid;
+  }
 
   public String getCustomerAddress() {
     return customerAddress;

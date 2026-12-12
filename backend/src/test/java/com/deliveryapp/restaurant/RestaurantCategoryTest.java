@@ -18,7 +18,11 @@ class RestaurantCategoryTest {
     when(repository.findByNameArKeyOrNameEnKey(anyString(), anyString())).thenAnswer(inv -> saved.values().stream()
       .filter(c -> RestaurantCategoryService.normalize(c.getNameAr()).equals(inv.getArgument(0))
         || c.getNameEn() != null && RestaurantCategoryService.normalize(c.getNameEn()).equals(inv.getArgument(1))).findFirst());
-    when(repository.save(any())).thenAnswer(inv -> { RestaurantCategoryEntity category = inv.getArgument(0); saved.put(category.getId(), category); return category; });
+    when(repository.save(any())).thenAnswer(inv -> {
+      RestaurantCategoryEntity category = inv.getArgument(0);
+      saved.put(category.getId(), category);
+      return category;
+    });
     when(repository.findAll()).thenAnswer(inv -> new ArrayList<>(saved.values()));
   }
   @Test void mergesArabicEnglishAndSpellingVariantsWithoutCreatingStarterCategories() {
@@ -48,9 +52,13 @@ class RestaurantCategoryTest {
     b.addMenuItem(new MenuItemEntity("dish", "Dish", "", 20));
     when(restaurants.findAll()).thenReturn(List.of(a,b));
     var migration = new RestaurantCategoryMigration(restaurants, service);
-    migration.run(); migration.run();
-    assertEquals("pizza", a.getCategory()); assertEquals("pizza", b.getCategory());
-    assertEquals("B", b.getName()); assertEquals(1, b.getMenu().size()); assertEquals(1, saved.size());
+    migration.run();
+    migration.run();
+    assertEquals("pizza", a.getCategory());
+    assertEquals("pizza", b.getCategory());
+    assertEquals("B", b.getName());
+    assertEquals(1, b.getMenu().size());
+    assertEquals(1, saved.size());
   }
   @Test void validatesRequiredArabicAndOptionalEnglish() {
     try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
@@ -65,14 +73,15 @@ class RestaurantCategoryTest {
     when(restaurants.save(any())).thenAnswer(inv -> inv.getArgument(0));
     var restaurantService = new RestaurantService(restaurants, mock(MenuItemRepository.class), service);
     var category = service.create(new RestaurantCategoryService.SaveCategory("سوشي", "Sushi"));
-    var result = restaurantService.create(new SaveRestaurantRequest("Kitchen", category.id(), "30", 0, "restaurant"));
+    var result = restaurantService.create(RestaurantRequests.valid(category.id()));
     assertEquals(category.id(), result.category());
-    assertThrows(ResponseStatusException.class, () -> restaurantService.create(new SaveRestaurantRequest("Other", "unsaved category", "30", 0, "restaurant")));
+    assertThrows(ResponseStatusException.class, () -> restaurantService.create(RestaurantRequests.valid("unsaved category")));
   }
   @Test void creationUsesProtectedRoleChecksAndReadIsPublic() {
     var accounts = mock(AccountService.class);
     var controller = new RestaurantCategoryController(service, accounts);
-    assertTrue(controller.list().isEmpty()); verifyNoInteractions(accounts);
+    assertTrue(controller.list().isEmpty());
+    verifyNoInteractions(accounts);
     var user = new AuthenticatedUser("staff", "staff@example.test");
     var request = new RestaurantCategoryService.SaveCategory("بيتزا", "Pizza");
     doThrow(new SecurityException("Access denied")).when(accounts).requireRole(user, AccountRole.ADMIN);

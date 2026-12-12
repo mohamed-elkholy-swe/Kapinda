@@ -18,12 +18,22 @@ export default function PushPrompt({ uid, t }: { uid: string; t: Translate }) {
     void refresh();
     window.addEventListener(pushChangeEvent, refresh);
     window.addEventListener('focus', refresh);
-    return () => { alive = false; window.removeEventListener(pushChangeEvent, refresh); window.removeEventListener('focus', refresh); };
+    return () => {
+      alive = false;
+      window.removeEventListener(pushChangeEvent, refresh);
+      window.removeEventListener('focus', refresh);
+    };
   }, [uid]);
-  function dismiss() { rememberPushPreference(uid, 'dismissed'); setVisible(false); }
+  function dismiss() {
+    rememberPushPreference(uid, 'dismissed');
+    setVisible(false);
+  }
   async function accept() {
     setBusy(true); setError('');
-    try { await enablePush(uid); if (auth?.currentUser?.uid === uid) setVisible(false); }
+    try {
+      await enablePush(uid);
+      if (auth?.currentUser?.uid === uid) setVisible(false);
+    }
     catch (e) {
       if (Notification.permission === 'denied') dismiss();
       else setError(e instanceof Error ? e.message : t('تعذر تفعيل الإشعارات. حاول مرة أخرى.', 'Could not enable notifications. Try again.'));

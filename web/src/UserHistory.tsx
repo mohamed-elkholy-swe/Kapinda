@@ -38,29 +38,37 @@ export default function UserHistory({ user, t }: { user: Account; t: Translate }
 
   const title = user.role === 'DELIVERY' ? t('آخر الطلبات المسندة', 'Recently assigned deliveries')
     : user.role === 'RESTAURANT' ? t('آخر طلبات المطاعم المسندة', 'Recent orders for assigned restaurants')
-    : t('آخر الطلبات الشخصية', 'Recent personal orders');
+      : t('آخر الطلبات الشخصية', 'Recent personal orders');
 
   return <section className="panel user-history">
     <h2>{t('سجل الطلبات', 'Order history')} · {user.displayName || user.email}</h2>
     <p>{title}</p>
     <div className="user-history-dates">
-      <label>{t('من تاريخ', 'Start date')}<input type="date" value={startDate} onChange={event => {
-        goToPage(0);
-        setStartDate(event.target.value);
-      }}/></label>
-      <label>{t('إلى تاريخ', 'End date')}<input type="date" value={endDate} onChange={event => {
-        goToPage(0);
-        setEndDate(event.target.value);
-      }}/></label>
+      <label>{t('من تاريخ', 'Start date')}<input
+        type="date"
+        value={startDate}
+        onChange={event => {
+          goToPage(0);
+          setStartDate(event.target.value);
+        }}
+      /></label>
+      <label>{t('إلى تاريخ', 'End date')}<input
+        type="date"
+        value={endDate}
+        onChange={event => {
+          goToPage(0);
+          setEndDate(event.target.value);
+        }}
+      /></label>
     </div>
     <p className="muted">{t('٢٠ طلبًا في الصفحة · توقيت القاهرة', '20 orders per page · Cairo time')}</p>
     {!validRange ? <p role="status">{t('اختر تاريخ بداية ونهاية بالترتيب الصحيح.', 'Choose a start date and an end date on or after it.')}</p> : error ? <p className="alert" role="alert">{error}</p> : !history
       ? <p role="status">{t('جاري تحميل الطلبات…', 'Loading orders…')}</p>
       : history.orders.length === 0 ? <p className="muted">{t('لا توجد طلبات في هذه الصفحة.', 'No orders on this page.')}</p>
-      : history.orders.map(order => <div className="menu-line" key={order.id}>
-        <div><strong>#{order.id}</strong><p>{order.restaurants.join(' · ')}</p><small>{new Date(order.createdAt).toLocaleString(undefined, { timeZone: 'Africa/Cairo' })}</small></div>
-        <StatusBadge status={order.status} t={t}/>
-      </div>)}
+        : history.orders.map(order => <div className="menu-line" key={order.id}>
+          <div><strong>#{order.id}</strong><p>{order.restaurants.join(' · ')}</p><small>{new Date(order.createdAt).toLocaleString(undefined, { timeZone: 'Africa/Cairo' })}</small></div>
+          <StatusBadge status={order.status} t={t} />
+        </div>)}
     {(page > 0 || history?.hasNext) && <div role="navigation" className="button-row" aria-label={t('صفحات سجل الطلبات', 'Order history pages')}>
       <button type="button" disabled={page === 0 || (!history && !error)} onClick={() => goToPage(page - 1)}>{t('السابق', 'Previous')}</button>
       <span role="status">{t('صفحة', 'Page')} {page + 1}</span>

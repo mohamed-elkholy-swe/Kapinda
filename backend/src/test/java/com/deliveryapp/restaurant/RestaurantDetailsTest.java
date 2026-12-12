@@ -15,8 +15,11 @@ class RestaurantDetailsTest {
     entity.setDetails(details);
     when(repository.findById("r")).thenReturn(Optional.of(entity));
     var service = new RestaurantService(repository, mock(MenuItemRepository.class), mock(RestaurantCategoryService.class));
-    var result = service.update("r", new SaveRestaurantRequest("Kitchen", "food", "30 min", 0, "restaurant", null, " Main street ", "18:00", "02:00"));
-    assertEquals("Main street", result.details().address);
+    var result = service.update("r", RestaurantRequests.valid("food"));
+    assertEquals("شارع رئيسي", result.details().addressAr);
+    assertEquals("Main street", result.details().addressEn);
+    assertEquals(30.19, result.details().latitude);
+    assertEquals(31.13, result.details().longitude);
     assertEquals("18:00", result.details().openingTime);
     assertEquals("02:00", result.details().closingTime);
     assertEquals("12345", result.details().phone);

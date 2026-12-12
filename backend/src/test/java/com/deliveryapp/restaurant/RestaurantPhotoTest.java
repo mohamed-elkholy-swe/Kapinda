@@ -45,22 +45,23 @@ class RestaurantPhotoTest {
     assertEquals("", moved.category());
   }
 
-  @Test void photoEditsPreserveOtherRestaurantDetailsAndCanBeCleared() {
+  @Test void restaurantPhotoIsUpdatedAndCannotBeCleared() {
     var repository = mock(RestaurantRepository.class);
     var service = new RestaurantService(repository, mock(MenuItemRepository.class), mock(RestaurantCategoryService.class));
     var entity = new RestaurantEntity("r", "Kitchen", "food", "New", "30 min", 0, "restaurant");
     var details = new RestaurantDetails();
-    details.address = "Existing address";
+    details.phone = "12345";
     details.photoUrl = "https://example.com/old.jpg";
     entity.setDetails(details);
     when(repository.findById("r")).thenReturn(Optional.of(entity));
-    var result = service.update("r", new SaveRestaurantRequest("Kitchen", "food", "30 min", 0, "restaurant", "https://example.com/new.jpg"));
+    var result = service.update("r", RestaurantRequests.valid("food", "https://example.com/new.jpg", null));
     assertEquals("https://example.com/new.jpg", result.details().photoUrl);
-    assertEquals("Existing address", result.details().address);
-    service.update("r", new SaveRestaurantRequest("Kitchen", "food", "30 min", 0, "restaurant"));
-    assertEquals("https://example.com/new.jpg", details.photoUrl);
-    service.update("r", new SaveRestaurantRequest("Kitchen", "food", "30 min", 0, "restaurant", ""));
-    assertEquals("", details.photoUrl);
+    assertEquals("12345", result.details().phone);
+    try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+      var validator = factory.getValidator();
+      assertFalse(validator.validate(RestaurantRequests.valid("food", "", null)).isEmpty());
+      assertFalse(validator.validate(RestaurantRequests.valid("food", "http://example.com/new.jpg", null)).isEmpty());
+    }
   }
 
   @Test void menuPhotoIsReturnedAndUnsafeLinksAreRejected() {

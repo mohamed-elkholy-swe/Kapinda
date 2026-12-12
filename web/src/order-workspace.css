@@ -2,20 +2,11 @@
 .workspace-toolbar label { display: grid; gap: 6px; font-size: .85rem; min-width: 135px; }
 .workspace-toolbar input,.workspace-toolbar select { width: 100%; }
 .workspace-search { flex: 1; }
-.order-workspace .workspace-desktop table { min-width: 850px; width: 100%; }
-.order-workspace .workspace-desktop td { vertical-align: top; }
-.order-workspace .workspace-desktop td small { display: block; margin-top: 5px; }
-.workspace-action { display: grid; gap: 8px; margin-top: 10px; }
-.workspace-action button { white-space: normal; }
-.workspace-action select { max-width: 180px; }
-.workspace-details { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 24px; padding: 12px 0; }
-.workspace-details h3 { margin: 0 0 12px; font-size: 1rem; }
 .courier-contact { display: grid; gap: 5px; }
 .courier-contact p { margin: 0; }
 .order-courier-phone { color: inherit; text-decoration: none; font-weight: 600; }
 .order-courier-phone:hover { text-decoration: underline; }
 .tracking-card > .courier-contact { margin: 18px 0; padding: 16px 0; border-block: 1px solid var(--border, #ddd); }
-.workspace-mobile { display: none; }
 .restaurant-progress { display: grid; gap: 9px; margin-block: 14px; }
 .restaurant-progress > div { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
 .restaurant-actions, .restaurant-action { display: grid; gap: 9px; }
@@ -23,11 +14,91 @@
 .tracking-card .order-progress { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 8px; }
 .tracking-card .order-progress li:nth-child(3)::after { display: none; }
 @media(max-width: 760px) {
-  .workspace-desktop { display: none; }
-  .workspace-mobile { display: grid; gap: 16px; }
-  .workspace-details { grid-template-columns: 1fr; gap: 20px; }
   .workspace-toolbar label { flex: 1; min-width: 135px; }
   .workspace-toolbar .workspace-search { flex-basis: 100%; }
-  .workspace-mobile .courier-contact { margin: 14px 0; }
-  .workspace-mobile .order-card-top { align-items: start; gap: 10px; }
+}
+
+.workspace-queue.panel {
+  margin-block-start: 12px;
+  min-width: 0;
+  overflow: auto;
+  padding: 0;
+}
+.workspace-queue-table {
+  width: 100%;
+  min-width: 25rem;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.workspace-queue-table th, .workspace-queue-table td {
+  padding: 10px;
+  text-align: start;
+  vertical-align: top;
+}
+.workspace-queue-table th {
+  position: sticky;
+  top: 0;
+  background: var(--app-background);
+  z-index: 1;
+}
+.workspace-queue-table td { border-block-start: 1px solid var(--border, #aaa6); }
+.workspace-queue-table td:last-child { white-space: nowrap; }
+.workspace-queue-table td small { display: block; margin-block-start: 4px; color: var(--muted); }
+.workspace-order-detail {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: clamp(14px, 3vw, 24px);
+  overflow-wrap: anywhere;
+}
+.workspace-order-detail p { margin: 0; }
+.workspace-order-detail h2, .workspace-order-detail h3, .workspace-order-detail h4 { margin: 0; }
+.workspace-detail-section {
+  display: grid;
+  gap: 8px;
+  padding-block: 14px;
+  border-block-start: 1px solid var(--border, #aaa6);
+}
+.workspace-order-detail .order-card-top { flex-wrap: wrap; gap: 8px; }
+.workspace-kitchen + .workspace-kitchen { margin-block-start: 10px; }
+.workspace-kitchen ul { list-style: none; padding: 0; margin: 0; }
+.workspace-order-detail .total-row { gap: 12px; }
+.workspace-order-detail .total-row > :last-child { flex-shrink: 0; }
+.workspace-note { white-space: pre-wrap; }
+.workspace-detail-action { display: grid; margin-block-start: 8px; }
+
+.workspace-customer {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.workspace-customer a {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+}
+.workspace-customer a svg { flex-shrink: 0; }
+.workspace-queue-table .workspace-customer { min-width: 9rem; }
+
+.workspace-order-row { cursor: pointer; }
+.workspace-order-row:hover > td,
+.workspace-order-row:focus-within > td {
+  background: color-mix(in srgb, var(--green) 9%, transparent);
+}
+.workspace-restaurant-name { overflow-wrap: anywhere; }
+.workspace-details-screen { margin-inline: auto; max-width: 850px; }
+.workspace-back { margin-block-end: 12px; }
+.workspace-details-screen h2 { scroll-margin-block-start: 7rem; }
+.workspace-location {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.workspace-location-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }

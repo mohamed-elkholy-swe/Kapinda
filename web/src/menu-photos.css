@@ -21,11 +21,6 @@
 .menu-photo-viewer-heading button { width: 44px; height: 44px; padding: 0; font-size: 26px; flex-shrink: 0; }
 .menu-photo-viewer-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin-block: 16px; }
 .menu-photo-full-image img { display: block; width: 100%; height: auto; object-fit: contain; }
-.menu-photos-field { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 16px; border: 1px solid var(--border); border-radius: 12px; }
-.menu-photos-field legend { padding-inline: 6px; }
-.menu-photo-field-row { display: grid; gap: 8px; min-width: 0; }
-.menu-photo-field-row input { min-width: 0; width: 100%; }
-.menu-photo-field-row .button-row { flex-wrap: wrap; }
 @media (max-width: 600px) {
   .menu-photo-stage { height: 300px; padding: 12px 48px; border-radius: 12px; }
   .menu-photo-arrow { width: 40px; height: 44px; }

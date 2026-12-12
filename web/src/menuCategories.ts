@@ -8,7 +8,7 @@ export function menuCategoryDefinitions(restaurant: Restaurant): MenuCategoryDef
   const saved = new Map((restaurant.details?.menuCategoryDefinitions || []).map(category => [category.id, category]));
   for (const value of [...(restaurant.details?.menuCategories || []), ...restaurant.menu.map(item => item.category || '')]) {
     const id = value.trim();
-    if (id && !saved.has(id)) saved.set(id, {id, nameAr:id, nameEn:null});
+    if (id && !saved.has(id)) saved.set(id, { id, nameAr: id, nameEn: null });
   }
   return [...saved.values()];
 }

@@ -21,14 +21,14 @@ class ActivationTest {
     assertTrue(service.findById("r").active());
     assertFalse(service.setMenuItemActive("r", "i", false).active());
     assertEquals(1, service.findById("r").menu().size());
-    assertTrue(service.findPublicById("r").menu().isEmpty());
+    assertFalse(service.findPublicById("r").menu().get(0).active());
     assertTrue(service.findPublic(null, "Pizza").isEmpty());
     service.setActive("r", false);
     assertEquals(1, service.findAll(null, null).size());
     assertTrue(service.findPublic(null, null).isEmpty());
     assertThrows(RestaurantNotFoundException.class, () -> service.findPublicById("r"));
     service.setActive("r", true);
-    assertTrue(service.findPublicById("r").menu().isEmpty());
+    assertFalse(service.findPublicById("r").menu().get(0).active());
     service.setMenuItemActive("r", "i", true);
     assertEquals(1, service.findPublic(null, "Pizza").get(0).menu().size());
     assertThrows(MenuItemNotFoundException.class, () -> service.setMenuItemActive("other", "i", false));
@@ -39,9 +39,11 @@ class ActivationTest {
     var item = new MenuItemEntity("i", "Pizza", "", 50);
     for (Object entity : List.of(restaurant, item)) {
       var field = entity.getClass().getDeclaredField("active");
-      field.setAccessible(true); field.set(entity, null);
+      field.setAccessible(true);
+      field.set(entity, null);
     }
-    assertTrue(restaurant.isActive()); assertTrue(item.isActive());
+    assertTrue(restaurant.isActive());
+    assertTrue(item.isActive());
     try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
       assertFalse(factory.getValidator().validate(new SetActiveRequest(null)).isEmpty());
       assertTrue(factory.getValidator().validate(new SetActiveRequest(false)).isEmpty());

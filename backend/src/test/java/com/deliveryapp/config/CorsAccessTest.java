@@ -13,7 +13,8 @@ class CorsAccessTest {
   private static final String ORIGIN = "https://kapinda-6x3.pages.dev";
 
   @ParameterizedTest
-  @ValueSource(strings = {ORIGIN, "https://kapinda.us"})
+  @ValueSource(strings = {
+    ORIGIN, "https://kapinda.us"})
   void preflightSucceedsBeforeAuthenticationWithoutToken(String origin) throws Exception {
     var registration = new WebConfig().apiCorsFilter(ORIGIN + ",https://kapinda.us");
     assertEquals(Ordered.HIGHEST_PRECEDENCE, registration.getOrder());

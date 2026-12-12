@@ -13,6 +13,15 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+  @ExceptionHandler(ArithmeticException.class)
+  public ResponseEntity<Map<String,Object>> handleAmountOverflow(ArithmeticException exception) {
+    return ResponseEntity.badRequest().body(error(HttpStatus.BAD_REQUEST,"Order total is too large / إجمالي الطلب أكبر من الحد المسموح"));
+  }
+  @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+  public ResponseEntity<Map<String,Object>> handleStatus(org.springframework.web.server.ResponseStatusException exception) {
+    var status = HttpStatus.valueOf(exception.getStatusCode().value());
+    return ResponseEntity.status(status).body(error(status, exception.getReason() == null ? status.getReasonPhrase() : exception.getReason()));
+  }
   @ExceptionHandler({
     RestaurantNotFoundException.class,
     MenuItemNotFoundException.class,
@@ -26,7 +35,19 @@ public class ApiExceptionHandler {
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
   public ResponseEntity<Map<String, Object>> handleValidation(MethodArgumentNotValidException exception) {
-    var nameError = exception.getBindingResult().getFieldError("customerName");
+    var binding = exception.getBindingResult();
+    if (binding.getTarget() instanceof com.deliveryapp.restaurant.SaveRestaurantRequest
+        || binding.getTarget() instanceof com.deliveryapp.restaurant.SaveMenuItemRequest
+        || binding.getTarget() instanceof com.deliveryapp.restaurant.BulkMenuItemRequest) {
+      var field = binding.getFieldError();
+      if (field != null) {
+        var message = "named".equals(field.getField())
+          ? "أدخل اسم الصنف بالعربي والإنجليزي / Enter both item names."
+          : field.getField() + ": " + field.getDefaultMessage();
+        return ResponseEntity.badRequest().body(error(HttpStatus.BAD_REQUEST, message));
+      }
+    }
+    var nameError = binding.getFieldError("customerName");
     return ResponseEntity
       .badRequest()
       .body(error(HttpStatus.BAD_REQUEST, nameError == null ? "Invalid request data" : nameError.getDefaultMessage()));

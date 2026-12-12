@@ -56,6 +56,16 @@ if (-not (Test-Path -LiteralPath $credentialPath -PathType Leaf)) {
 }
 $resolved.FIREBASE_CREDENTIALS_PATH = $credentialPath
 
+foreach ($optionalName in @(
+  "GEOAPIFY_API_KEY", "KAPINDA_ROUTING_BASE_URL",
+  "ZADX_BASE_URL", "ZADX_API_KEY", "ZADX_API_SECRET",
+  "PHONE_LOGIN_ENABLED", "PHONE_OTP_SECRET", "PHONE_LOGIN_HOURLY_LIMIT"
+)) {
+  if ($source.ContainsKey($optionalName)) {
+    $resolved[$optionalName] = $source[$optionalName]
+  }
+}
+
 foreach ($targetName in $resolved.Keys) {
   $value = $resolved[$targetName]
   [Environment]::SetEnvironmentVariable($targetName, $value, "Process")

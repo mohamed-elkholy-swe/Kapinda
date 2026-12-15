@@ -7,8 +7,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -32,6 +30,17 @@ public class RestaurantEntity {
 
   @Column(nullable = false)
   private String category;
+
+  @Column(name = "additional_categories", nullable = false)
+  private String[] additionalCategories = new String[0];
+
+  public String[] getAdditionalCategories() {
+    return additionalCategories;
+  }
+
+  public void setAdditionalCategories(String[] categories) {
+    additionalCategories = categories;
+  }
 
   @Column(nullable = false)
   private String rating;
@@ -57,13 +66,6 @@ public class RestaurantEntity {
   @Column(nullable = false)
   private String art;
 
-  @Column(name = "owner_uid", unique = true)
-  private String ownerUid;
-
-  @Enumerated(EnumType.STRING)
-  @Column(name = "approval_status")
-  private RestaurantApprovalStatus approvalStatus = RestaurantApprovalStatus.APPROVED;
-
   @OneToMany(mappedBy = "restaurant", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
   private List<MenuItemEntity> menu = new ArrayList<>();
 
@@ -76,14 +78,6 @@ public class RestaurantEntity {
 
   public void setDetails(RestaurantDetails details) {
     this.details = details;
-  }
-
-  private Integer sampleMenuVersion;
-  public Integer getSampleMenuVersion() {
-    return sampleMenuVersion;
-  }
-  public void setSampleMenuVersion(Integer value) {
-    sampleMenuVersion = value;
   }
 
   protected RestaurantEntity() {}
@@ -123,14 +117,6 @@ public class RestaurantEntity {
     this.art = art;
   }
 
-  public void setOwnerUid(String ownerUid) {
-    this.ownerUid = ownerUid;
-  }
-
-  public void setApprovalStatus(RestaurantApprovalStatus approvalStatus) {
-    this.approvalStatus = approvalStatus;
-  }
-
   public String getId() {
     return id;
   }
@@ -160,14 +146,6 @@ public class RestaurantEntity {
 
   public String getArt() {
     return art;
-  }
-
-  public String getOwnerUid() {
-    return ownerUid;
-  }
-
-  public RestaurantApprovalStatus getApprovalStatus() {
-    return approvalStatus;
   }
 
   public List<MenuItemEntity> getMenu() {

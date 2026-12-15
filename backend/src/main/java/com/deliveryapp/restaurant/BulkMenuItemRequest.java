@@ -16,6 +16,10 @@ public record BulkMenuItemRequest(@NotEmpty List<@NotNull @Valid Item> items) {
     @NotBlank @Size(max = 255) @Pattern(regexp = ".*[A-Za-z].*") String nameEn,
     @NotNull @Min(1) Integer price,
     @NotBlank @Size(max = 100) String category,
-    @NotBlank @Size(max = 2000) @URL(protocol = "https") String photoUrl
-  ) {}
+    @Size(max = 2000) @URL(protocol = "https") String photoUrl
+  ) {
+    public Item {
+      photoUrl = photoUrl == null || photoUrl.isBlank() ? null : photoUrl.strip();
+    }
+  }
 }

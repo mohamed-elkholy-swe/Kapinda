@@ -8,12 +8,17 @@ self.addEventListener('push', event => {
   if (!data?.title || !data?.body) return;
   event.waitUntil(self.registration.showNotification(data.title, {
     body: data.body, icon: '/icons/kapinda-192.png', badge: '/icons/kapinda-badge-96.png',
-    tag: data.tag || 'kapinda-order', data: { url: '/#page=notifications' },
+    tag: data.tag || 'kapinda-order',
+    data: { url: '/#page=notifications', offerRestaurantId: data.offerRestaurantId },
   }));
 });
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const url = new URL('/#page=notifications', self.location.origin).href;
+  const restaurantId = event.notification.data?.offerRestaurantId;
+  const route = typeof restaurantId === 'string' && restaurantId.trim()
+    ? new URLSearchParams({ page: 'restaurant', restaurant: restaurantId, restaurantOffers: '1' }).toString()
+    : 'page=notifications';
+  const url = new URL('/#' + route, self.location.origin).href;
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const existing = windows.find(client => new URL(client.url).origin === self.location.origin);

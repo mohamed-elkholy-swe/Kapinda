@@ -5,26 +5,27 @@ import useFavorites from './useFavorites';
 import { menuCategoryLabel } from './menuCategories';
 import useRestaurantCategories from './useRestaurantCategories';
 import { restaurantCategoryLabel } from './restaurantCategories';
-import MenuPhotoGallery from './MenuPhotoGallery';
 import ProductDetails from './ProductDetails';
 import DishCard from './DishCard';
 import MenuCategory from './MenuCategory';
 import { useEffect, useRef, useState } from 'react';
 import RestaurantImage from './RestaurantImage';
 import Icon from './Icon';
+import type { Offer } from './HomeSettings';
 import type { Account, Line, MenuItem, ProductSelection, Restaurant } from './types';
 import type { Translate } from './Orders';
 import { foodEmoji } from './visuals';
-import { configurationKey, activeOffer, effectivePrice, startingPrice, localizedItemName } from './productOptions';
+import { configurationKey, appearsInOffersCategory, effectivePrice, startingPrice, localizedItemName, displayedDiscount } from './productOptions';
 import './restaurant-compact.css';
 
 type Props = {
   openOffers?: boolean; account: Account | null; actorUid?: string; onLogin: () => void; onRated: () => Promise<void>;
   restaurant: Restaurant; cart: Line[]; t: Translate; money: (n: number) => string;
+  promotions: Offer[];
   onBack: () => void; onReviews: () => void; onAdd?: (item: MenuItem, selections?: ProductSelection[]) => void;
   onQuantity: (lineKey: string, delta: number) => void;
 };
-export default function RestaurantPage({ openOffers, restaurant, actorUid, onLogin, cart, t, money, onBack, onReviews, onAdd, onQuantity }: Props) {
+export default function RestaurantPage({ openOffers, restaurant, promotions, actorUid, onLogin, cart, t, money, onBack, onReviews, onAdd, onQuantity }: Props) {
   const favorites = useFavorites(actorUid);
   const details = restaurant.details;
   const mapUrl = details?.mapsUrl && /^https?:\/\//i.test(details.mapsUrl) ? details.mapsUrl :
@@ -34,16 +35,21 @@ export default function RestaurantPage({ openOffers, restaurant, actorUid, onLog
   const menuRef = useRef<HTMLDivElement>(null), categoryBar = useRef<HTMLDivElement>(null);
   const sections = useRef(new Map<string, HTMLDivElement>());
   const [search, setSearch] = useState(''), [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const storePromotions = promotions.filter(offer => offer.restaurantId === restaurant.id);
+  const promotedItems = new Set(storePromotions.flatMap(offer => offer.itemIds ?? []));
   const offerCategory = '__kapinda_offers__';
-  const hasOffers = restaurant.menu.some(item => activeOffer(item));
+  const onOffer = (item: MenuItem) => appearsInOffersCategory(item, promotedItems);
+  const hasOffers = storePromotions.length > 0 || restaurant.menu.some(onOffer);
   const categories = [...(hasOffers ? [offerCategory] : []), ...new Set(restaurant.menu.map(item => item.category?.trim() || ''))];
-  const inCategory = (item: MenuItem, category: string) => category === offerCategory ? activeOffer(item) : (item.category?.trim() || '') === category;
+  const inCategory = (item: MenuItem, category: string) => category === offerCategory ? onOffer(item) : (item.category?.trim() || '') === category;
   const categoryLabel = (category: string) => category === offerCategory ? t("العروض", "Offers") : category ? menuCategoryLabel(category, restaurant, t) : t('أصناف أخرى', 'Other items');
-  const menuPhotos = [...new Set((restaurant.details?.menuImages || []).filter(url => /^https:\/\//i.test(url)))];
   const lines = cart.filter(line => line.restaurantId === restaurant.id);
   const dishes = restaurant.menu.map(item => ({ ...item, name: localizedItemName(item, t('ar', 'en')), description: t(item.descriptionAr ?? item.description, item.descriptionEn ?? item.description) })).filter(item => `${item.name} ${item.nameAr || ''} ${item.nameEn || ''} ${item.description} ${item.category ? menuCategoryLabel(item.category, restaurant, t) : ''}`.toLowerCase().includes(search.toLowerCase()));
-  const visibleCategories = categories.filter(category => dishes.some(item => inCategory(item, category)));
+  const selectedItem = dishes.find(item => item.id === selectedItemId && item.active !== false);
+  const visibleCategories = categories.filter(category =>
+    (category === offerCategory && storePromotions.length > 0 && !search.trim())
+    || dishes.some(item => inCategory(item, category)));
   useEffect(() => {
     let frame = 0;
     const update = () => {
@@ -121,12 +127,6 @@ export default function RestaurantPage({ openOffers, restaurant, actorUid, onLog
       <div className="restaurant-facts"><span><Icon name="clock" size={16} />{localizedDeliveryTime(restaurant.deliveryTime, t)}</span>{restaurant.details?.orderingTermsVerified !== false && <span>{t('الحد الأدنى', 'Minimum')} {money(restaurant.minimumOrder)}</span>}<span>{t('الدفع عند الاستلام', 'Cash on delivery')}</span></div>
     </div>
     <div className="menu-layout" ref={menuRef} tabIndex={-1}><div className="menu-content">
-      <MenuPhotoGallery
-        key={restaurant.id + JSON.stringify(menuPhotos)}
-        images={menuPhotos}
-        restaurantName={restaurant.name}
-        t={t}
-      />
       <div className="section-heading"><div><h2>{t('قائمة الطعام', 'Our menu')}</h2><p className="muted">{restaurant.menu.length} {t('صنف على مزاجك', 'dishes to make your day')}</p></div><label className="search"><Icon name="search" size={21} /><input
         aria-label={t('البحث في المنيو', 'Search this menu')}
         value={search}
@@ -146,7 +146,20 @@ const grouped = dishes.filter(item => inCategory(item, category)); return <div
           key={restaurant.id + '-' + category}
           tabIndex={-1}
           ref={element => { if (element) sections.current.set(category, element); else sections.current.delete(category) }}
-        ><MenuCategory title={categoryLabel(category)} count={grouped.length}><div className={category === offerCategory ? "dish-grid menu-offer-grid" : "dish-grid menu-modern-list"}>{grouped.map((item, index) => {
+        ><MenuCategory title={categoryLabel(category)} count={category === offerCategory
+          ? grouped.length + storePromotions.filter(offer => !offer.itemIds?.length).length : grouped.length}>
+          {category === offerCategory && !search.trim() && storePromotions.length > 0 && <div className="menu-promotion-list">
+            {storePromotions.map((offer, index) => <article className="menu-promotion" key={offer.id ?? index}>
+              <Icon name="gift" size={20} />
+              <div><h3>{t(offer.titleAr, offer.titleEn)}</h3>
+                {t(offer.descriptionAr, offer.descriptionEn).trim() && <p>{t(offer.descriptionAr, offer.descriptionEn)}</p>}
+                {offer.itemIds?.length ? <small>{restaurant.menu.filter(item => item.active !== false && offer.itemIds?.includes(item.id))
+                  .map(item => localizedItemName(item, t('ar', 'en'))).join(t('، ', ', '))}</small>
+                  : <small>{t('كل الأصناف', 'All items')}</small>}
+              </div>
+            </article>)}
+          </div>}
+          <div className={category === offerCategory ? "dish-grid menu-offer-grid" : "dish-grid menu-modern-list"}>{grouped.map((item, index) => {
           const itemLines = lines.filter(line => line.menuItemId === item.id), quantity = itemLines.reduce((sum, line) => sum + line.quantity, 0);
           const customizable = !!item.options?.length;
           const hasSizes = item.options?.some(option => option.type === 'size');
@@ -157,12 +170,11 @@ const grouped = dishes.filter(item => inCategory(item, category)); return <div
             key={item.id}
             item={item}
             index={index}
-            fallback={foodEmoji(restaurant.category)}
             price={hasSizes ? t(`من ${money(displayPrice)}`, `From ${money(displayPrice)}`) : money(displayPrice)}
             originalPrice={discounted ? money(basePrice) : undefined}
-            discount={discounted ? (item.offerPercent ?? Math.round(100 * (basePrice - displayPrice) / basePrice)) : undefined}
+            discount={discounted ? displayedDiscount(item, basePrice, displayPrice) : undefined}
             inactiveLabel={t('غير متاح', 'Unavailable')}
-            onOpen={item.active !== false ? () => setSelectedItem(item) : undefined}
+            onOpen={item.active !== false ? () => setSelectedItemId(item.id) : undefined}
           >
             {onAdd && item.active !== false && (quantity && !customizable ? <QuantityStepper
               quantity={quantity}
@@ -172,9 +184,9 @@ const grouped = dishes.filter(item => inCategory(item, category)); return <div
               onIncrease={() => onAdd(item)}
             /> : <button
               className="dish-add"
-              onClick={() => customizable ? setSelectedItem(item) : onAdd(item)}
+              onClick={() => customizable ? setSelectedItemId(item.id) : onAdd(item)}
               aria-label={`${customizable ? t("اختر", "Choose") : t("إضافة", "Add")} ${item.name}`}
-            >+ <span>{customizable ? t('اختار', 'Choose') : t('إضافة', 'Add')}{quantity ? ` (${quantity})` : ''}</span></button>)}
+            ><span className="dish-add-symbol" aria-hidden="true">+</span><span>{customizable ? t('اختار', 'Choose') : t('إضافة', 'Add')}{quantity ? ` (${quantity})` : ''}</span></button>)}
           </DishCard>;
         })}</div></MenuCategory></div>
 })}
@@ -183,10 +195,9 @@ const grouped = dishes.filter(item => inCategory(item, category)); return <div
     {selectedItem && <ProductDetails
       key={selectedItem.id}
       item={{ ...selectedItem, category: selectedItem.category ? menuCategoryLabel(selectedItem.category, restaurant, t) : selectedItem.category }}
-      fallback={foodEmoji(restaurant.category)}
       money={money}
       t={t}
-      onClose={() => setSelectedItem(null)}
+      onClose={() => setSelectedItemId(null)}
       onAdd={onAdd && (selections => onAdd(selectedItem, selections))}
       restaurantId={restaurant.id}
       cartLines={lines.filter(line => line.menuItemId === selectedItem.id)}

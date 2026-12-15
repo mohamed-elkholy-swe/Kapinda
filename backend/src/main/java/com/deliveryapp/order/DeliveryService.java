@@ -60,13 +60,29 @@ public class DeliveryService {
   }
   @Transactional
   public void update(String uid, Long id, OrderStatus next, boolean supervisor) {
-    OrderEntity order = repository.lockById(id).orElseThrow(() -> new OrderNotFoundException(String.valueOf(id)));
-    if (!supervisor && !uid.equals(order.getDeliveryPersonUid())) throw new SecurityException("This delivery is not assigned to you");
-    if (order.getDeliveryPersonUid() == null) throw new IllegalArgumentException("Claim this order before starting delivery");
+    var order = lockAssigned(uid, id, supervisor);
     boolean allowed = (order.getStatus() == OrderStatus.READY && next == OrderStatus.OUT_FOR_DELIVERY)
       || (order.getStatus() == OrderStatus.OUT_FOR_DELIVERY && next == OrderStatus.DELIVERED);
     if (!allowed) throw new IllegalArgumentException("Delivery status can only move from ready to out for delivery to delivered");
     order.setStatus(next);
     notifyOrder(order, uid);
+  }
+
+  @Transactional
+  public void cancel(String uid, Long id, String reason, boolean supervisor) {
+    var order = lockAssigned(uid, id, supervisor);
+    if (order.getStatus() != OrderStatus.READY && order.getStatus() != OrderStatus.OUT_FOR_DELIVERY
+        && order.getStatus() != OrderStatus.CANCELLED) {
+      throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+        "يمكن إلغاء الطلب أثناء انتظار الاستلام أو التوصيل. / Only deliveries awaiting pickup or on the way can be cancelled.");
+    }
+    orders.cancelLocked(order, reason, uid);
+  }
+
+  private OrderEntity lockAssigned(String uid, Long id, boolean supervisor) {
+    var order = repository.lockById(id).orElseThrow(() -> new OrderNotFoundException(String.valueOf(id)));
+    if (!supervisor && !uid.equals(order.getDeliveryPersonUid())) throw new SecurityException("This delivery is not assigned to you");
+    if (order.getDeliveryPersonUid() == null) throw new IllegalArgumentException("Claim this order before starting delivery");
+    return order;
   }
 }

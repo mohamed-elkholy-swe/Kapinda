@@ -7,6 +7,16 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class SupportSettingsTest {
+  @Test void supportPhoneMustBeProvidedWhenUpdatingSettings() {
+    try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+      var validator = factory.getValidator();
+      assertFalse(validator.validate(new SupportSettingsController.Settings(null)).isEmpty());
+      assertFalse(validator.validate(new SupportSettingsController.Settings("")).isEmpty());
+      assertFalse(validator.validate(new SupportSettingsController.Settings("          ")).isEmpty());
+      assertTrue(validator.validate(new SupportSettingsController.Settings("01012345678")).isEmpty());
+    }
+  }
+
   @Test void initialPhoneIsUsedUntilAnAdminSavesAnOverride() {
     var repository = mock(SupportSettingsRepository.class);
     var controller = new SupportSettingsController(repository, mock(AccountService.class), "01280193490");

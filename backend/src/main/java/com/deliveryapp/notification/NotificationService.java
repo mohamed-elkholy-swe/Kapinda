@@ -39,7 +39,7 @@ public class NotificationService {
     return visible(account,order);
   }
 
-  public record Item(String id, Long orderId, String status, java.time.Instant createdAt, boolean read, String target, String titleAr, String titleEn, String messageAr, String messageEn) {}
+  public record Item(String id, Long orderId, String status, java.time.Instant createdAt, boolean read, String target, String titleAr, String titleEn, String messageAr, String messageEn, String offerRestaurantId) {}
 
   @Transactional(readOnly=true)
   public List<Item> list(AuthenticatedUser user) {
@@ -48,7 +48,23 @@ public class NotificationService {
     orders.findAll().stream().filter(o->visible(account,o)).forEach(o->accessible.put(o.getId(),o));
     return notifications.findByRecipientUidOrderByCreatedAtDesc(user.uid()).stream()
       .filter(n->!n.isDismissed() && (n.isBroadcast() ? account.getRole()==AccountRole.CUSTOMER : accessible.containsKey(n.getOrderId()) && eligible(account,accessible.get(n.getOrderId()),n.getStatus())))
-      .limit(100).map(n->new Item(n.getId(),n.getOrderId(),n.getStatus(),n.getCreatedAt(),n.isRead(),n.isBroadcast()?"browse":target(account),n.getTitleAr(),n.getTitleEn(),n.getMessageAr(),n.getMessageEn())).toList();
+      .limit(100).map(n -> toItem(n, account)).toList();
+  }
+
+  private Item toItem(NotificationEntity notice, AccountEntity account) {
+    String destination = notice.isBroadcast() ? "browse" : target(account);
+    if ("orders".equals(destination)) {
+      for (OrderStatus status : OrderStatus.values()) {
+        if (!status.name().equals(notice.getStatus())) continue;
+        var copy = OrderStatusCopy.forStatus(status);
+        return new Item(notice.getId(), notice.getOrderId(), notice.getStatus(), notice.getCreatedAt(),
+            notice.isRead(), destination, copy.titleAr(), copy.titleEn(), copy.messageAr(), copy.messageEn(),
+            notice.getOfferRestaurantId());
+      }
+    }
+    return new Item(notice.getId(), notice.getOrderId(), notice.getStatus(), notice.getCreatedAt(),
+        notice.isRead(), destination, notice.getTitleAr(), notice.getTitleEn(), notice.getMessageAr(),
+        notice.getMessageEn(), notice.getOfferRestaurantId());
   }
 
   private String target(AccountEntity account) {
@@ -72,12 +88,18 @@ public class NotificationService {
 
   @Transactional
   public int broadcast(String kind,String titleAr,String titleEn,String messageAr,String messageEn) {
+    return broadcast(kind, titleAr, titleEn, messageAr, messageEn, null);
+  }
+
+  @Transactional
+  public int broadcast(String kind, String titleAr, String titleEn, String messageAr, String messageEn, String restaurantId) {
     if(!Set.of("OFFER","GENERAL","ANNOUNCEMENT").contains(kind)) throw new IllegalArgumentException("Invalid notification category");
     String campaign=UUID.randomUUID().toString();
     int count=0;
     for(var account:accountRepository.findAll()) {
       if(account.getRole()!=AccountRole.CUSTOMER || account.getStatus()!=AccountStatus.ACTIVE) continue;
       var notification=NotificationEntity.broadcast(account.getUid(),campaign,kind,titleAr,titleEn,messageAr,messageEn);
+      if ("OFFER".equals(kind)) notification.setOfferRestaurantId(restaurantId);
       notifications.save(notification);
       if(push!=null) push.enqueueBroadcast(notification,account.getUid());
       count++;

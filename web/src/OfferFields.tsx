@@ -11,6 +11,7 @@ export default function OfferFields({ item, t }: { item?: MenuItem | null; t: Tr
     <legend><Icon name="gift" size={18} />{t('عرض خاص', 'Special offer')}</legend>
     <label className="option-checkbox"><input name="offerEnabled" type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} />{t('تفعيل العرض', 'Enable offer')}</label>
     {enabled && <>
+      <small className="muted">{t('عند بدء العرض، سيظهر في قسم العروض ويصل إشعار للعملاء.', 'When the offer starts, it appears in Offers and customers receive a notification.')}</small>
       <label>{t('نسبة الخصم (%)', 'Discount percentage (%)')}<input name="offerPercent" type="number" step="1" min="1" max="99" required defaultValue={item?.offerPercent ?? legacyPercent} /></label>
       <div className="form-columns">
         <label>{t('تاريخ البداية', 'Start date')}<input name="offerStart" type="date" required defaultValue={item?.offerStart ?? ''} /></label>

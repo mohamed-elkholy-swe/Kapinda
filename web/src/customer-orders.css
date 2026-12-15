@@ -127,3 +127,5 @@
 .customer-order-items { list-style: none; padding: 0; margin: 0 0 8px; border-block-start: 1px solid var(--citrus-line); }
 .customer-order-items small { display: block; color: var(--citrus-muted); }
 .customer-order-total { padding: 12px; border-radius: 12px; background: var(--citrus-tint); color: var(--citrus-accent-strong); }
+.customer-orders .cancelled-note { display: grid; gap: 8px; margin: 0; overflow-wrap: anywhere; }
+.customer-orders .cancelled-note p { margin: 0; white-space: pre-wrap; }

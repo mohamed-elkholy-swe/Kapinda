@@ -91,3 +91,20 @@
 .compact-restaurant .restaurant-category-filter button { max-width: 100%; min-height: 44px; padding: 8px 16px; border: 1px solid var(--compact-line); border-radius: 24px; background: transparent; color: var(--compact-ink); font-size: 14px; white-space: normal; overflow-wrap: anywhere; text-align: start; }
 .compact-restaurant .restaurant-category-filter button:hover { background: #eeeee5; }
 .compact-restaurant .restaurant-category-filter button[aria-pressed="true"] { background: var(--compact-accent); border-color: var(--compact-accent); color: #fff; }
+.menu-promotion-list {
+  display: grid;
+  gap: 8px;
+  margin-block-end: 12px;
+}
+
+.menu-promotion {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--citrus-tint);
+}
+
+.menu-promotion > svg { flex: none; color: var(--citrus-accent); }
+.menu-promotion h3, .menu-promotion p { margin: 0 0 4px; overflow-wrap: anywhere; }

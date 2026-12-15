@@ -32,18 +32,19 @@ class RestaurantCategoryTest {
     assertEquals(1, service.list().size());
     assertEquals("بيتزا", service.list().get(0).nameAr());
     assertEquals("Pizza", service.list().get(0).nameEn());
-    assertEquals("pizza", service.create(new RestaurantCategoryService.SaveCategory("بيتزا", "Pizzas")).id());
+    assertEquals("pizza", service.create(new RestaurantCategoryService.SaveCategory("بيتزا", "Pizzas", null)).id());
     assertEquals(1, service.list().size());
   }
-  @Test void savesOptionalEnglishAndRejectsUnknownRestaurantCategories() {
-    var category = service.create(new RestaurantCategoryService.SaveCategory("مأكولات بحرية", null));
-    assertNull(category.nameEn());
+  @Test void savesBilingualNamesAndIconAndRejectsUnknownRestaurantCategories() {
+    var category = service.create(new RestaurantCategoryService.SaveCategory("مأكولات بحرية", "Seafood", "https://example.com/seafood.png"));
+    assertEquals("Seafood", category.nameEn());
+    assertEquals("https://example.com/seafood.png", category.iconUrl());
     assertEquals(category.id(), service.requireId(category.id()));
-    assertEquals(category.id(), service.create(new RestaurantCategoryService.SaveCategory("  مأكولات   بحرية ", "")).id());
-    var bilingual = service.create(new RestaurantCategoryService.SaveCategory("سوشي", "Sushi"));
+    assertEquals(category.id(), service.create(new RestaurantCategoryService.SaveCategory("  مأكولات   بحرية ", "SEAFOOD", null)).id());
+    var bilingual = service.create(new RestaurantCategoryService.SaveCategory("سوشي", "Sushi", null));
     assertEquals(bilingual.id(), service.requireId("SUSHI"));
     assertThrows(ResponseStatusException.class, () -> service.requireId("unknown"));
-    assertThrows(ResponseStatusException.class, () -> service.create(new RestaurantCategoryService.SaveCategory("مأكولات بحرية", "Sushi")));
+    assertThrows(ResponseStatusException.class, () -> service.create(new RestaurantCategoryService.SaveCategory("مأكولات بحرية", "Sushi", null)));
   }
   @Test void migrationIsIdempotentAndPreservesMenuAndRestaurantDetails() {
     var restaurants = mock(RestaurantRepository.class);
@@ -60,19 +61,21 @@ class RestaurantCategoryTest {
     assertEquals(1, b.getMenu().size());
     assertEquals(1, saved.size());
   }
-  @Test void validatesRequiredArabicAndOptionalEnglish() {
+  @Test void validatesBothNamesAndAnOptionalHttpIcon() {
     try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
       var validator = factory.getValidator();
-      assertFalse(validator.validate(new RestaurantCategoryService.SaveCategory(" ", "Pizza")).isEmpty());
-      assertTrue(validator.validate(new RestaurantCategoryService.SaveCategory("بيتزا", null)).isEmpty());
-      assertFalse(validator.validate(new RestaurantCategoryService.SaveCategory("ا".repeat(101), null)).isEmpty());
+      assertFalse(validator.validate(new RestaurantCategoryService.SaveCategory(" ", "Pizza", null)).isEmpty());
+      assertFalse(validator.validate(new RestaurantCategoryService.SaveCategory("بيتزا", null, null)).isEmpty());
+      assertFalse(validator.validate(new RestaurantCategoryService.SaveCategory("ا".repeat(101), "Pizza", null)).isEmpty());
+      assertFalse(validator.validate(new RestaurantCategoryService.SaveCategory("بيتزا", "Pizza", "ftp://example.com/pizza.png")).isEmpty());
+      assertTrue(validator.validate(new RestaurantCategoryService.SaveCategory("بيتزا", "Pizza", null)).isEmpty());
     }
   }
   @Test void restaurantCreationStoresTheSelectedCategoryIdAndRejectsFreeText() {
     var restaurants = mock(RestaurantRepository.class);
     when(restaurants.save(any())).thenAnswer(inv -> inv.getArgument(0));
     var restaurantService = new RestaurantService(restaurants, mock(MenuItemRepository.class), service);
-    var category = service.create(new RestaurantCategoryService.SaveCategory("سوشي", "Sushi"));
+    var category = service.create(new RestaurantCategoryService.SaveCategory("سوشي", "Sushi", null));
     var result = restaurantService.create(RestaurantRequests.valid(category.id()));
     assertEquals(category.id(), result.category());
     assertThrows(ResponseStatusException.class, () -> restaurantService.create(RestaurantRequests.valid("unsaved category")));
@@ -83,7 +86,7 @@ class RestaurantCategoryTest {
     assertTrue(controller.list().isEmpty());
     verifyNoInteractions(accounts);
     var user = new AuthenticatedUser("staff", "staff@example.test");
-    var request = new RestaurantCategoryService.SaveCategory("بيتزا", "Pizza");
+    var request = new RestaurantCategoryService.SaveCategory("بيتزا", "Pizza", null);
     doThrow(new SecurityException("Access denied")).when(accounts).requireRole(user, AccountRole.ADMIN);
     assertThrows(SecurityException.class, () -> controller.create(user, request));
     assertTrue(saved.isEmpty());

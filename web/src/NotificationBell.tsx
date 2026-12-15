@@ -6,7 +6,7 @@ import useAutoRefresh from './useAutoRefresh';
 import PushSettings from './PushSettings';
 import Icon from './Icon';
 
-type Notification = { id: string; orderId: number; status: Order['status'] | 'OFFER' | 'ANNOUNCEMENT' | 'GENERAL'; createdAt: string; read: boolean; target: 'orders' | 'admin' | 'restaurantOrders' | 'delivery' | 'browse'; titleAr?: string; titleEn?: string; messageAr?: string; messageEn?: string };
+type Notification = { id: string; orderId: number; status: Order['status'] | 'OFFER' | 'ANNOUNCEMENT' | 'GENERAL'; createdAt: string; read: boolean; target: 'orders' | 'admin' | 'restaurantOrders' | 'delivery' | 'browse'; titleAr?: string; titleEn?: string; messageAr?: string; messageEn?: string; offerRestaurantId?: string | null };
 function visual(status: Notification['status']) {
   switch (status) {
     case 'ACCEPTED': return 'checkCircle';
@@ -19,7 +19,12 @@ function visual(status: Notification['status']) {
     default: return 'bell';
   }
 }
-export default function NotificationBell({ t, onOpen, openOnArrival = false }: { t: Translate; onOpen: (target: Notification['target'], status: Notification['status']) => void; openOnArrival?: boolean }) {
+export default function NotificationBell({ t, storeNames, onOpen, openOnArrival = false }: {
+  t: Translate;
+  storeNames: ReadonlyMap<string, string>;
+  onOpen: (target: Notification['target'], status: Notification['status'], offerRestaurantId?: string | null) => void;
+  openOnArrival?: boolean;
+}) {
   const [items, setItems] = useState<Notification[]>([]), [open, setOpen] = useState(openOnArrival), [error, setError] = useState('');
   const [busy, setBusy] = useState(false), [loading, setLoading] = useState(true), [filter, setFilter] = useState<'all' | 'unread'>('all');
   const request = useRef(0), mutating = useRef(false);
@@ -84,9 +89,9 @@ if (openOnArrival) {
       if (!item.read) await api('/notifications/' + encodeURIComponent(item.id) + '/read', { method: 'PUT' }, true);
       if (!alive.current) return;
       setItems(current => current.map(n => n.id === item.id ? { ...n, read: true } : n));
-      if (item.target !== 'browse') {
+      if (item.target !== 'browse' || (item.status === 'OFFER' && item.offerRestaurantId)) {
         setOpen(false);
-        onOpen(item.target, item.status);
+        onOpen(item.target, item.status, item.offerRestaurantId);
       }
     });
   }
@@ -146,16 +151,30 @@ if (openOnArrival) {
       </div>
       {error && <p role="alert">{error}</p>}
       {loading ? <p className="muted" role="status">{t('جارٍ تحميل الإشعارات', 'Loading notifications')}</p> : !shown.length && !error ? <div className="inbox-empty"><Icon name="bell" size={28} /><p>{filter === 'unread' ? t('لا توجد إشعارات غير مقروءة', 'No unread notifications') : t('لا توجد إشعارات بعد', 'No notifications yet')}</p></div> : null}
-      {shown.map(item => <button
-        disabled={busy}
-        className={'notification-item inbox-item ' + (!item.read ? 'unread' : '')}
-        key={item.id}
-        onClick={() => void select(item)}
-      >
-        <span className="inbox-type-icon"><Icon name={visual(item.status)} size={23} /></span>
-        <span className="inbox-copy"><strong>{item.titleAr && item.titleEn ? t(item.titleAr, item.titleEn) : statuses.includes(item.status as Order['status']) ? statusLabel(item.status as Order['status'], t) : t('إشعار', 'Notification')}</strong><span>{item.messageAr && item.messageEn ? t(item.messageAr, item.messageEn) : t('طلب', 'Order') + ' #' + item.orderId}</span><small>{new Date(item.createdAt).toLocaleString(t('ar-EG', 'en-EG'), { timeZone: 'Africa/Cairo' })}</small></span>
-        {!item.read && <span className="inbox-unread-dot" aria-label={t('غير مقروء', 'Unread')} />}
-      </button>)}
+      {shown.map(item => {
+        const storeName = item.status === 'OFFER' && item.offerRestaurantId
+          ? storeNames.get(item.offerRestaurantId) : undefined;
+        const isOrder = statuses.includes(item.status as Order['status']);
+        const message = isOrder ? t('طلب', 'Order') + ' #' + item.orderId : t(item.messageAr ?? '', item.messageEn ?? '').trim();
+        const orderUpdate = isOrder ? t(item.messageAr ?? '', item.messageEn ?? '').trim() : '';
+        return <button
+            disabled={busy}
+            className={'notification-item inbox-item ' + (!item.read ? 'unread' : '')}
+            key={item.id}
+            onClick={() => void select(item)}
+          >
+            <span className="inbox-type-icon"><Icon name={visual(item.status)} size={23} /></span>
+            <span className="inbox-copy">
+              <strong>{item.titleAr && item.titleEn ? t(item.titleAr, item.titleEn) : isOrder
+                ? statusLabel(item.status as Order['status'], t) : t('إشعار', 'Notification')}</strong>
+              {storeName && <bdi className="inbox-store-name">{storeName}</bdi>}
+              {orderUpdate && <span>{orderUpdate}</span>}
+              {message && <span>{message}</span>}
+              <small>{new Date(item.createdAt).toLocaleString(t('ar-EG', 'en-EG'), { timeZone: 'Africa/Cairo' })}</small>
+            </span>
+            {!item.read && <span className="inbox-unread-dot" aria-label={t('غير مقروء', 'Unread')} />}
+        </button>;
+      })}
     </section>}
   </div>;
 }

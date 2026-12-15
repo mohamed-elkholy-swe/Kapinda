@@ -4,11 +4,19 @@ import java.util.*;
 
 /** Stable IDs are submitted by customers; labels/prices are always resolved server-side. */
 public record ProductOption(String id, String nameAr, String nameEn, String type, boolean required,
-    int minChoices, int maxChoices, List<Choice> choices) {
-  public record Choice(String id, String nameAr, String nameEn, int priceDelta, Integer sizePrice) {
+    Integer minChoices, int maxChoices, List<Choice> choices) {
+  public record Choice(String id, String nameAr, String nameEn, Integer priceDelta, Integer sizePrice) {
     public Choice(String id, String nameAr, String nameEn, int priceDelta) {
       this(id, nameAr, nameEn, priceDelta, null);
     }
+
+    public Integer priceDelta() {
+      return priceDelta == null ? 0 : priceDelta;
+    }
+  }
+
+  public Integer minChoices() {
+    return minChoices == null ? 0 : minChoices;
   }
 
   public static List<ProductOption> validate(List<ProductOption> options) {
@@ -29,13 +37,15 @@ public record ProductOption(String id, String nameAr, String nameEn, String type
       if (option.type().equals("text")) {
         if (!choices.isEmpty() || option.minChoices() != 0 || option.maxChoices() != 0) throw new IllegalArgumentException("Text options cannot contain choices");
       } else {
-        if (choices.isEmpty() || choices.size() > 30 || option.minChoices() < 0 || option.maxChoices() < 1
+        if (choices.isEmpty() || choices.size() > 30 || (option.type().equals("multiple") && option.minChoices == null)
+            || option.minChoices() < 0 || option.maxChoices() < 1
             || option.minChoices() > option.maxChoices() || option.maxChoices() > choices.size()
             || (option.type().equals("single") && option.maxChoices() != 1)) throw new IllegalArgumentException("Invalid option selection limits / حدود الاختيار غير صحيحة");
         Set<String> choiceIds = new HashSet<>();
         for (var choice : choices) if (choice == null || !validId(choice.id()) || !choiceIds.add(choice.id())
             || !label(choice.nameAr()) || !label(choice.nameEn()) || choice.priceDelta() < 0 || choice.priceDelta() > 100000
-            || (size ? choice.sizePrice() == null || choice.sizePrice() < 1 || choice.priceDelta() != 0 : choice.sizePrice() != null))
+            || (size ? choice.sizePrice() == null || choice.sizePrice() < 1 || choice.sizePrice() > 100000 || choice.priceDelta() != 0
+                     : choice.priceDelta == null || choice.sizePrice() != null))
           throw new IllegalArgumentException("Choices need unique IDs, bilingual names and a non-negative price / راجع أسماء وأسعار القيم");
       }
     }

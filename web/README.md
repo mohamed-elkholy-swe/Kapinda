@@ -58,7 +58,7 @@ The signed-in avatar opens My account, with editable name and phone, a read-only
 
 Administrators land on a separate workspace with Overview, Orders, Restaurants, Add Restaurant, Menu management, and People & support screens. Summary values use actual backend records; delivered order value includes delivery fees and excludes cancelled or pending orders. Orders support search, status filters, details, and status changes. Restaurant and dish deletion require confirmation.
 
-Restart the backend after this update. It adds nullable profile columns using the existing Hibernate `ddl-auto=update` setting, `PUT /api/account/me` for name/phone, and `GET /api/account/me/orders` for identity-scoped customer history. The backend derives ownership from the verified Firebase identity; callers cannot supply another customer's UID. Existing accounts and mobile response fields are preserved.
+Deploy the backend before serving this update. `PUT /api/account/me` updates the profile, and `GET /api/account/me/orders` lists orders for the caller's verified Firebase identity. See [Database migrations](../README.md#database-migrations) for backend rollout steps.
 
 This version does not include driver tracking, online payments, push notifications, installable PWA/offline behavior, or the mobile restaurant-application/portal screens. No corresponding restaurant-application/portal endpoints exist in the current backend.
 

@@ -1,3 +1,5 @@
+import { useLocalizedOrders } from './useLocalizedOrders';
+import { selectedOptionText } from './orderOptionSummary';
 import { useEffect, useRef, useState } from 'react';
 import { api, auth } from './api';
 import { requestAccountHistory, type AccountHistory } from './accountHistory';
@@ -18,10 +20,15 @@ const trackerStage: Record<Order['status'], number> = {
   PLACED: 0, ACCEPTED: 0, PREPARING: 1, READY: 1, OUT_FOR_DELIVERY: 2, DELIVERED: 3, CANCELLED: -1,
 };
 
+function CancellationNotice({ order, t }: { order: Order; t: Translate }) {
+  return <div className="cancelled-note">
+    <p>{t('تم إلغاء الطلب. تواصل معنا لو محتاج مساعدة.', 'This order was cancelled. Contact us if you need help.')}</p>
+    {order.cancellationReason && <p><strong>{t('سبب الإلغاء', 'Cancellation reason')}</strong><br /><bdi>{order.cancellationReason}</bdi></p>}
+  </div>;
+}
+
 function Tracker({ order, t }: { order: Order; t: Translate }) {
-  if (order.status === 'CANCELLED') {
-    return <p className="cancelled-note">{t('تم إلغاء الطلب. تواصل معنا لو محتاج مساعدة.', 'This order was cancelled. Contact us if you need help.')}</p>;
-  }
+  if (order.status === 'CANCELLED') return <CancellationNotice order={order} t={t} />;
   const stage = trackerStage[order.status];
   return <ol className="customer-order-tracker" aria-label={t('مراحل الطلب', 'Order progress')}>
     {trackerSteps.map((step, index) => <li key={step}
@@ -44,10 +51,10 @@ function Details({ order, t, money }: { order: Order; t: Translate; money: (n: n
   const address = order.customerAddress?.trim();
   const area = order.area?.trim();
   const locationNotes = order.locationNotes?.trim();
-  const discount = order.subtotal + order.deliveryFee - order.total;
+  const discount = order.subtotal + order.deliveryFee + (order.serviceFee ?? 0) - (order.deliveryDiscount ?? 0) - order.total;
   return <article className="panel customer-order-details">
     <div className="customer-order-detail-status"><OrderTime order={order} t={t} /><StatusBadge status={order.status} t={t} /></div>
-    <CourierContact order={order} t={t} compact />
+    {order.status === 'CANCELLED' ? <CancellationNotice order={order} t={t} /> : <CourierContact order={order} t={t} compact />}
     <section className="customer-order-address" aria-labelledby="customer-order-address-title">
       <div className="customer-order-address-main">
         <span className="customer-order-icon"><Icon name="pin" size={20} /></span>
@@ -65,21 +72,23 @@ function Details({ order, t, money }: { order: Order; t: Translate; money: (n: n
         {t('فتح الخريطة', 'Open map')}
       </a>}
     </section>
-    <RestaurantProgress order={order} t={t} />
+    {order.status !== 'CANCELLED' && <RestaurantProgress order={order} t={t} />}
     {notes && <p className="order-notes"><strong>{t('ملاحظات الطلب', 'Order notes')}</strong> {notes}</p>}
     <section aria-label={t('إيصال الطلب', 'Order receipt')}>
       <ul className="customer-order-items">
         {order.items.map((item, index) => <li className="total-row" key={index}>
           <div><strong>{item.itemName} <bdi>×{item.quantity}</bdi></strong>
             {item.restaurantName && <small><bdi>{item.restaurantName}</bdi></small>}
-            {item.selectedOptions && <small>{item.selectedOptions}</small>}
+            {item.selectedOptions && <small>{selectedOptionText(item, t)}</small>}
           </div>
           <span>{money(item.lineTotal)}</span>
         </li>)}
       </ul>
       <div className="total-row"><span>{t('المجموع الفرعي', 'Subtotal')}</span><span>{money(order.subtotal)}</span></div>
       <div className="total-row"><span>{t('رسوم التوصيل', 'Delivery fee')}</span><span>{money(order.deliveryFee)}</span></div>
-      {discount > 0 && <div className="total-row"><span>{t('الخصم', 'Discount')}</span><span>−{money(discount)}</span></div>}
+      {(order.serviceFee ?? 0) > 0 && <div className="total-row"><span>{t('رسوم الخدمة', 'Service fee')}</span><span>{money(order.serviceFee ?? 0)}</span></div>}
+        {(order.deliveryDiscount ?? 0) > 0 && <div className="total-row"><span>{t('خصم التوصيل', 'Delivery discount')}</span><span>-{money(order.deliveryDiscount ?? 0)}</span></div>}
+        {discount > 0 && <div className="total-row"><span>{t('الخصم', 'Discount')}</span><span>−{money(discount)}</span></div>}
       <div className="total-row customer-order-total"><strong>{t('الإجمالي', 'Total')}</strong><strong>{money(order.total)}</strong></div>
       <p className="muted">{t('الدفع نقداً عند الاستلام', 'Cash on delivery')}</p>
     </section>
@@ -89,7 +98,8 @@ function Details({ order, t, money }: { order: Order; t: Translate; money: (n: n
 type Props = { accountUid: string; t: Translate; money: (n: number) => string; onBack?: () => void; onBrowse: () => void };
 
 export default function Orders({ accountUid, t, money, onBrowse, onBack }: Props) {
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [savedOrders, setOrders] = useState<Order[]>([]);
+  const orders = useLocalizedOrders(savedOrders);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('all');
@@ -186,7 +196,7 @@ export default function Orders({ accountUid, t, money, onBrowse, onBack }: Props
             <StatusBadge status={order.status} t={t} />
           </div>
           <Tracker order={order} t={t} />
-          <CourierContact order={order} t={t} compact />
+          {order.status !== 'CANCELLED' && <CourierContact order={order} t={t} compact />}
           <div className="customer-order-card-bottom">
             <strong>{money(order.total)}</strong>
             <button type="button" className="primary" onClick={() => setOrderId(order.id)}>

@@ -20,6 +20,11 @@ public class AdminAccountController {
                                       @RequestParam(required = false) AccountRole role) {
     return service.search(authenticatedUser, search, role);
   }
+  @GetMapping("/{uid}")
+  public AccountResponse details(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String uid) {
+    return service.details(authenticatedUser, uid);
+  }
+
   @PutMapping("/{uid}/access")
   public AccountResponse assign(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String uid, @Valid @RequestBody AccessRequest request) {
     return service.assign(authenticatedUser, uid, request.role(), request.restaurantIds());

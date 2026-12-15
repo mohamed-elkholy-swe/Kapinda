@@ -3,6 +3,7 @@ package com.deliveryapp.restaurant;
 import java.text.Normalizer;
 import java.util.*;
 import jakarta.validation.constraints.*;
+import org.hibernate.validator.constraints.URL;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -10,8 +11,12 @@ import org.springframework.http.HttpStatus;
 
 @Service
 public class RestaurantCategoryService {
-  public record Category(String id, String nameAr, String nameEn) {}
-  public record SaveCategory(@NotBlank @Size(max = 100) String nameAr, @Size(max = 100) String nameEn) {}
+  public record Category(String id, String nameAr, String nameEn, String iconUrl, Integer iconIndex) {}
+  public record SaveCategory(
+    @NotBlank @Size(max = 100) String nameAr,
+    @NotBlank @Size(max = 100) String nameEn,
+    @Size(max = 2048) @URL(regexp = "https?://.+") String iconUrl
+  ) {}
   private final RestaurantCategoryRepository repository;
   public RestaurantCategoryService(RestaurantCategoryRepository repository) {
     this.repository = repository;
@@ -56,11 +61,14 @@ public class RestaurantCategoryService {
     return repository.findById(canonical(value)).or(() -> repository.findByNameArKeyOrNameEnKey(key, key));
   }
   private Category response(RestaurantCategoryEntity entity) {
-    return new Category(entity.getId(), entity.getNameAr(), entity.getNameEn());
+    return new Category(entity.getId(), entity.getNameAr(), entity.getNameEn(), entity.getIconUrl(), entity.getIconIndex());
   }
   @Transactional(readOnly = true)
   public List<Category> list() {
-    return repository.findAll().stream().sorted(Comparator.comparing(RestaurantCategoryEntity::getNameAr)).map(this::response).toList();
+    return repository.findAll().stream()
+      .sorted(Comparator.comparing(RestaurantCategoryEntity::getIconIndex, Comparator.nullsLast(Comparator.naturalOrder()))
+        .thenComparing(RestaurantCategoryEntity::getNameAr))
+      .map(this::response).toList();
   }
   @Transactional(readOnly = true)
   public String requireId(String value) {
@@ -78,7 +86,7 @@ public class RestaurantCategoryService {
     String key = canonical(request.nameAr());
     var known = names(key, request.nameAr());
     String id = known[1] != null ? key : UUID.randomUUID().toString();
-    return response(repository.save(new RestaurantCategoryEntity(id, request.nameAr(), request.nameEn())));
+    return response(repository.save(new RestaurantCategoryEntity(id, request.nameAr(), request.nameEn(), request.iconUrl())));
   }
   /** Convert existing category labels to shared IDs without creating restaurant records. */
   @Transactional

@@ -1,0 +1,157 @@
+.offers-workspace, .offers-compose-fields, .offers-copy-grid > div {
+  display: grid;
+  gap: 16px;
+}
+
+.offers-workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.offers-compose-fields, .offers-scope {
+  min-inline-size: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.offers-scope, .offers-copy-grid, .offers-limit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.offers-scope legend {
+  margin-block-end: 8px;
+  font-weight: 700;
+}
+
+.offers-scope label, .offers-picker-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.offers-scope label {
+  border: 1px solid var(--citrus-line, var(--border));
+  border-radius: 14px;
+  padding: 12px;
+  cursor: pointer;
+}
+
+.offers-scope label[data-selected="true"], .offers-catalog li[data-editing="true"] {
+  background: var(--citrus-tint);
+  border-color: var(--citrus-accent);
+}
+
+.offers-workspace :is(input[type="checkbox"], input[type="radio"]) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--citrus-accent);
+}
+
+.offers-picker {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--citrus-line, var(--border));
+  border-radius: 14px;
+}
+
+.offers-picker-list {
+  display: grid;
+  max-height: 190px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.offers-picker-list label { padding: 8px 2px; }
+
+.offers-preview {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--citrus-tint);
+  border: 1px solid var(--citrus-line, var(--border));
+}
+
+.offer-preview-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--citrus-card);
+  color: var(--citrus-accent);
+}
+
+.offer-preview-icon img { width: 100%; height: 100%; object-fit: cover; }
+.offers-preview strong, .offers-row-copy strong { display: block; overflow-wrap: anywhere; }
+.offers-preview p { margin-block: 4px 0; overflow-wrap: anywhere; }
+
+.offers-compose-actions, .offers-row-actions, .offers-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.offers-compose-actions button { display: inline-flex; align-items: center; gap: 8px; }
+
+.offers-catalog {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.offers-catalog li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--citrus-line, var(--border));
+  border-radius: 14px;
+}
+
+.offers-catalog li[data-over="true"] { border-color: var(--citrus-accent); outline: 1px dashed var(--citrus-accent); }
+.offers-catalog li[data-dragging="true"] { opacity: .55; }
+.offers-grip { display: grid; place-items: center; padding-block: 10px; cursor: grab; }
+.offers-grip svg { pointer-events: none; }
+.offers-row-actions { display: grid; grid-template-columns: repeat(2, auto); gap: 4px; }
+.offers-row-actions button { display: grid; place-items: center; min-width: 36px; min-height: 36px; padding: 4px; }
+.offers-row-actions button:disabled { opacity: .4; }
+.offers-move-up svg { transform: rotate(180deg); }
+.offers-row-actions .offer-delete { color: var(--danger, #b83232); }
+
+.offers-visibility {
+  display: table;
+  margin-block-start: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: .75rem;
+  color: var(--citrus-accent);
+  background: var(--citrus-tint);
+}
+
+.offers-visibility[data-hidden="true"] { color: inherit; background: transparent; border: 1px solid var(--citrus-line, var(--border)); }
+
+@media (max-width: 1050px) {
+  .offers-workspace-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 480px) {
+  .offers-copy-grid, .offers-limit-grid { grid-template-columns: minmax(0, 1fr); }
+}

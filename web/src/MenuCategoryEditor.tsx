@@ -1,4 +1,5 @@
 import EditorButton from './EditorButton';
+import Icon from './Icon';
 import { useState } from 'react';
 import { api } from './api';
 import { menuCategoryDefinitions, menuCategoryKey } from './menuCategories';
@@ -31,6 +32,7 @@ export default function MenuCategoryEditor({ t, restaurant, initialCategory, end
     finally { setBusy(false); }
   }
   return <div className="menu-category-editor">
+    <div className="menu-category-picker-row">
     {!createOnly && <label>{t('قسم المنيو (اختياري)', 'Menu category (optional)')}
       <select
         name="category"
@@ -41,8 +43,13 @@ export default function MenuCategoryEditor({ t, restaurant, initialCategory, end
         {categories.map(value => <option key={value.id} value={value.id}>{t(value.nameAr, value.nameEn || value.nameAr)}</option>)}
       </select>
     </label>}
-    <EditorButton icon={adding ? "close" : "plus"} label={adding ? t('إلغاء إضافة القسم', 'Cancel new category') : t('إضافة قسم جديد', 'Add new category')} disabled={busy} aria-expanded={adding} onClick={() => setAdding(value => !value)} />
-    {adding && <fieldset className="new-restaurant-category" disabled={busy}><legend>{t('قسم جديد', 'New menu category')}</legend>
+    <button type="button" className="editor-icon-button menu-category-add" disabled={busy}
+      aria-expanded={adding} onClick={() => setAdding(value => !value)}>
+      <Icon name={adding ? 'close' : 'plus'} size={20} />
+      {adding ? t('إلغاء إضافة قسم القائمة', 'Cancel') : t('إضافة قسم للقائمة', 'Add menu category')}
+    </button>
+    </div>
+    {adding && <fieldset className="new-restaurant-category menu-category-create" disabled={busy}><legend>{t('قسم جديد', 'New menu category')}</legend>
       <label>{t('الاسم بالعربية (مطلوب)', 'Arabic name (required)')}<input value={name} maxLength={100} dir="rtl" onChange={e => setName(e.target.value)} /></label>
       <label>{t('الاسم بالإنجليزية (اختياري)', 'English name (optional)')}<input value={nameEn} maxLength={100} dir="ltr" onChange={e => setNameEn(e.target.value)} /></label>
       <EditorButton icon="save" label={busy ? t('جاري الحفظ…', 'Saving…') : t('إضافة القسم', 'Add category')} aria-busy={busy} disabled={busy || !name.trim()} onClick={() => void addCategory()} />

@@ -22,11 +22,25 @@ public class FirebasePushSender {
       throw new SendFailure(e.getMessagingErrorCode());
     }
   }
+  void sendOrderStatus(String token, String tag, OrderStatusCopy copy) {
+    sendMessage(token, tag, copy.titleAr() + " | " + copy.titleEn(),
+        copy.messageAr() + " | " + copy.messageEn(), null);
+  }
+
   public void sendBroadcast(String token,String tag,String title,String body) {
+    sendBroadcast(token, tag, title, body, null);
+  }
+
+  public void sendBroadcast(String token, String tag, String title, String body, String restaurantId) {
+    sendMessage(token, tag, title, body, restaurantId);
+  }
+
+  private void sendMessage(String token, String tag, String title, String body, String restaurantId) {
     try {
-      FirebaseMessaging.getInstance().send(Message.builder().setToken(token)
-      .putData("title",title).putData("body",body).putData("tag",tag)
-      .setWebpushConfig(WebpushConfig.builder().putHeader("TTL","3600").build()).build());
+      var message = Message.builder().setToken(token).putData("title", title).putData("body", body).putData("tag", tag);
+      if (restaurantId != null) message.putData("offerRestaurantId", restaurantId);
+      FirebaseMessaging.getInstance().send(message
+        .setWebpushConfig(WebpushConfig.builder().putHeader("TTL", "3600").build()).build());
     } catch(FirebaseMessagingException e) {
       throw new SendFailure(e.getMessagingErrorCode());
     }

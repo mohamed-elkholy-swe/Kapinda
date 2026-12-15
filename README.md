@@ -29,11 +29,23 @@ The backend uses port 8080 by default. Allow your website hostname in Firebase A
 
 Customers browse restaurants, order and view personal history. Restaurant staff manage assigned restaurants and menus. Delivery staff claim ready orders and update deliveries. Admin and Sub Admin manage all restaurants, deliveries, orders and support settings. Only full Admin can grant Admin access or modify existing Admin accounts.
 
-Restart the backend after Java changes to apply role and order-status database upgrades.
+## Database migrations
+
+Spring Boot runs Flyway automatically when the backend starts. On an empty PostgreSQL database, `V1` creates the schema without starter records. An existing Kapinda database brought up to date by the previous backend release is recorded at baseline `1`. Flyway then applies `V2` for account and order constraints and `V3` to remove retired restaurant columns. Hibernate validates the schema after Flyway runs.
+
+Before the first Render rollout, back up PostgreSQL. For a rolling deployment, set `SPRING_FLYWAY_TARGET=2` for the first deployment so the previous backend can keep reading the old columns while it drains. Once all running instances use the new backend, remove that variable and redeploy. Flyway then applies `V3` automatically. A deployment with the previous backend stopped can apply all migrations in one startup.
+
+Add future changes as the next `V<number>__<description>.sql` under [db/migration](backend/src/main/resources/db/migration). Use a new version for corrections to applied migrations. To inspect the migration history, run this query on the Kapinda database.
+
+```sql
+SELECT version, description, type, checksum, installed_on, success
+FROM flyway_schema_history
+ORDER BY installed_rank;
+```
 
 ## Ordering
 
-New orders require a customer name (up to 100 characters), including guest checkout. The checkout name is saved on each order; existing orders retain the account-name fallback. New orders are blocked daily from 04:00 through 15:59:59 in Africa/Cairo and reopen at 16:00. The backend enforces the schedule, and the customer screens show the notice in Arabic and English. Browsing and existing order updates remain available. Restart the backend after deploying to add the nullable customer_name column for existing orders.
+New orders require a customer name (up to 100 characters), including guest checkout. The checkout name is saved on each order. Existing orders retain the account-name fallback. New orders are blocked daily from 04:00 through 15:59:59 in Africa/Cairo and reopen at 16:00. The backend enforces the schedule, and the customer screens show the notice in Arabic and English. Browsing and existing order updates remain available.
 
 ## Debug logging
 

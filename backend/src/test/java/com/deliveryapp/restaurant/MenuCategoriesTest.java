@@ -28,17 +28,23 @@ class MenuCategoriesTest {
     assertEquals(20, item.price());
     assertEquals("https://example.com/tea.jpg", item.photoUrl());
     assertEquals("", item.description());
+
+    var coffee = new BulkMenuItemRequest.Item("قهوة", "Coffee", 25, "drinks", null);
+    assertNull(service.addMenuItems("r", List.of(coffee)).get(0).photoUrl());
   }
 
-  @Test void bulkRowsRequireBothNamesPriceCategoryAndSecurePhotoUrl() {
+  @Test void bulkRowsRequireNamesPriceAndCategoryAndValidateOptionalPhotoUrl() {
     try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
       var validator = factory.getValidator();
       var invalid = new BulkMenuItemRequest(List.of(new BulkMenuItemRequest.Item("", "", null, "", "")));
       var fields = validator.validate(invalid).stream()
         .map(violation -> violation.getPropertyPath().toString()).toList();
-      for (var field : List.of("nameAr", "nameEn", "price", "category", "photoUrl")) {
+      for (var field : List.of("nameAr", "nameEn", "price", "category")) {
         assertTrue(fields.contains("items[0]." + field), field);
       }
+      assertFalse(fields.contains("items[0].photoUrl"));
+      var withoutPhoto = new BulkMenuItemRequest.Item("شاي", "Tea", 20, "Drinks", null);
+      assertTrue(validator.validate(withoutPhoto).isEmpty());
       var insecure = new BulkMenuItemRequest.Item("شاي", "Tea", 20, "Drinks", "http://example.com/tea.jpg");
       assertFalse(validator.validate(insecure).isEmpty());
     }

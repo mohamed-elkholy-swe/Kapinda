@@ -15,6 +15,7 @@ function cleanRoute(url: URL) {
     orderId: page === 'orders' || page === 'track',
     menuRestaurant: page === 'admin' && section === 'menu',
     editRestaurant: page === 'admin' && section === 'restaurant-form',
+    adminUserId: page === 'admin' && section === 'users',
     deliveries: page === 'delivery',
     staffOrder: page === 'delivery' || page === 'restaurantOrders' || (page === 'admin' && ['orders', 'overview'].includes(section)),
     managedRestaurant: page === 'workspace',

@@ -35,6 +35,7 @@ public class RestaurantService {
         normalizedCategory.isBlank()
           || "all".equals(normalizedCategory)
           || RestaurantCategoryService.canonical(restaurant.getCategory()).equals(normalizedCategory)
+          || java.util.Arrays.stream(restaurant.getAdditionalCategories()).anyMatch(normalizedCategory::equals)
       )
       .filter(restaurant ->
         normalizedSearch.isBlank()
@@ -75,6 +76,10 @@ public class RestaurantService {
       UUID.randomUUID().toString(), request.nameAr().trim(), category,
       "New", request.deliveryTime().trim(), request.minimumOrder(), category
     );
+    if (request.additionalCategories() != null) {
+      entity.setAdditionalCategories(request.additionalCategories().stream().map(categories::requireId)
+        .filter(id -> !id.equals(category)).distinct().toArray(String[]::new));
+    }
     updateDetails(entity, request);
     return toResponse(restaurantRepository.save(entity));
   }
@@ -84,6 +89,10 @@ public class RestaurantService {
     RestaurantEntity entity = findEntityById(restaurantId);
     String category = categories.requireId(request.category());
     entity.update(request.nameAr().trim(), category, request.deliveryTime().trim(), request.minimumOrder(), category);
+    if (request.additionalCategories() != null) {
+      entity.setAdditionalCategories(request.additionalCategories().stream().map(categories::requireId)
+        .filter(id -> !id.equals(category)).distinct().toArray(String[]::new));
+    }
     updateDetails(entity, request);
     return toResponse(entity);
   }
@@ -103,7 +112,7 @@ public class RestaurantService {
       var item = new MenuItemEntity(UUID.randomUUID().toString(), request.nameAr().trim(), "", request.price());
       item.setBilingualName(request.nameAr(), request.nameEn());
       item.setCategory(category);
-      item.setPhotoUrl(request.photoUrl().trim());
+      item.setPhotoUrl(request.photoUrl());
       return item;
     }).toList();
     items.forEach(restaurant::addMenuItem);
@@ -155,6 +164,38 @@ public class RestaurantService {
   }
 
   private void applyOffer(MenuItemEntity item, SaveMenuItemRequest request) {
+    var before = offerTerms(item);
+    updateOfferTerms(item, request);
+    queueOfferChange(item, before);
+  }
+
+  private List<?> offerTerms(MenuItemEntity item) {
+    return java.util.Arrays.asList(item.getOfferPercent(), item.getOfferPrice(), item.getOfferStart(), item.getOfferEnd());
+  }
+
+  public record MenuOfferUpdate(@jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(99) Integer offerPercent,
+      @jakarta.validation.constraints.Min(1) Integer offerPrice, java.time.LocalDate offerStart, java.time.LocalDate offerEnd) {}
+
+  @Transactional
+  public MenuItem updateMenuOffer(String restaurantId, String itemId, MenuOfferUpdate request) {
+    var item = findMenuItemEntity(restaurantId, itemId);
+    var before = offerTerms(item);
+    if (request.offerPercent() != null && request.offerPrice() != null)
+      throw new IllegalArgumentException("Choose either a percentage or an offer price");
+    if (request.offerPercent() != null)
+      item.setPercentageOffer(request.offerPercent(), request.offerStart(), request.offerEnd());
+    else
+      item.setOffer(request.offerPrice(), request.offerStart(), request.offerEnd());
+    queueOfferChange(item, before);
+    return menuResponse(item);
+  }
+
+  private void queueOfferChange(MenuItemEntity item, List<?> previousTerms) {
+    if (!previousTerms.equals(offerTerms(item)))
+      item.setOfferAnnouncementPending(item.getOfferPercent() != null || item.getOfferPrice() != null);
+  }
+
+  private void updateOfferTerms(MenuItemEntity item, SaveMenuItemRequest request) {
     if (Boolean.FALSE.equals(request.offerEnabled())) item.setOffer(null,null,null);
     else if (Boolean.TRUE.equals(request.offerEnabled())) {
       if (request.offerPercent() != null) {
@@ -229,7 +270,7 @@ public class RestaurantService {
         .toList(),
       entity.getDetails(),
       entity.isActive(),
-      entity.getRatingCount()
+      entity.getRatingCount(), entity.getAdditionalCategories()
     );
   }
 

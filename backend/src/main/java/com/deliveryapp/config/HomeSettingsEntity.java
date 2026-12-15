@@ -6,7 +6,7 @@ import jakarta.persistence.*;
 @Table(name = "home_settings")
 public class HomeSettingsEntity {
   @Id private Long id;
-  @Column(length = 30000, nullable = false) private String content;
+  @Column(columnDefinition = "text", nullable = false) private String content;
   protected HomeSettingsEntity() {}
   public HomeSettingsEntity(String content) {
     this.id = 1L;

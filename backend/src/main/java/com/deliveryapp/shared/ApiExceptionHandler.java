@@ -1,5 +1,6 @@
 package com.deliveryapp.shared;
 
+import com.deliveryapp.order.CreateOrderRequest;
 import com.deliveryapp.order.OrderNotFoundException;
 import com.deliveryapp.restaurant.MenuItemNotFoundException;
 import com.deliveryapp.restaurant.RestaurantNotFoundException;
@@ -47,10 +48,18 @@ public class ApiExceptionHandler {
         return ResponseEntity.badRequest().body(error(HttpStatus.BAD_REQUEST, message));
       }
     }
-    var nameError = binding.getFieldError("customerName");
+    if (binding.getTarget() instanceof CreateOrderRequest) {
+      for (var name : new String[]{"customerName", "customerPhone", "destination", "customerAddress"}) {
+        var field = binding.getFieldError(name);
+        if (field != null) return ResponseEntity.badRequest().body(error(HttpStatus.BAD_REQUEST, field.getDefaultMessage()));
+      }
+      if (binding.getFieldErrors().stream().anyMatch(field -> field.getField().startsWith("destination."))) {
+        return ResponseEntity.badRequest().body(error(HttpStatus.BAD_REQUEST, "اختر نقطة توصيل صحيحة. / Choose a valid delivery pin."));
+      }
+    }
     return ResponseEntity
       .badRequest()
-      .body(error(HttpStatus.BAD_REQUEST, nameError == null ? "Invalid request data" : nameError.getDefaultMessage()));
+      .body(error(HttpStatus.BAD_REQUEST, "Invalid request data"));
   }
 
   @ExceptionHandler(SecurityException.class)

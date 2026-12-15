@@ -3,7 +3,9 @@ package com.deliveryapp.order;
 import com.deliveryapp.account.AccountRole;
 import com.deliveryapp.account.AccountService;
 import com.deliveryapp.account.AuthenticatedUser;
+import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -29,10 +31,22 @@ public class AdminOrderController {
     @PathVariable String id,
     @RequestParam OrderStatus status
   ) {
+    requireStatusAdmin(authenticatedUser);
+    return orderService.updateStatus(id, status, authenticatedUser.uid());
+  }
+
+  @PostMapping("/{id}/cancel")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void cancel(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String id,
+      @Valid @RequestBody(required = false) CancelOrderRequest request) {
+    requireStatusAdmin(authenticatedUser);
+    orderService.cancel(id, request == null ? null : request.reason(), authenticatedUser.uid());
+  }
+
+  private void requireStatusAdmin(AuthenticatedUser authenticatedUser) {
     var account = accountService.requireRole(authenticatedUser, AccountRole.ADMIN);
     if (account.getRole() != AccountRole.ADMIN) {
       throw new SecurityException("Only an admin can override order statuses.");
     }
-    return orderService.updateStatus(id, status, authenticatedUser.uid());
   }
 }

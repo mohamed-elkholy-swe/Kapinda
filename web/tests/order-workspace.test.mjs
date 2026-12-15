@@ -22,6 +22,20 @@ const bundle = await build({ entryPoints: [new URL('../src/OrderWorkspace.tsx', 
 const mod = { exports: {} };
 new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), mod, mod.exports);
 const { default: OrderWorkspace, CourierContact, RestaurantProgress } = mod.exports;
+
+test('courier navigation uses the saved pin and lets Google Maps select the origin', () => {
+  const { orderDestination } = mod.exports;
+  const order = { notes: 'Call on arrival\nMap: https://www.openstreetmap.org/?mlat=30.19&mlon=31.13#map=17/30.19/31.13' };
+  const url = new URL(orderDestination(order, true).map);
+  assert.equal(url.origin + url.pathname, 'https://www.google.com/maps/dir/');
+  assert.equal(url.searchParams.get('destination'), '30.19,31.13');
+  assert.equal(url.searchParams.get('dir_action'), 'navigate');
+  assert.equal(url.searchParams.has('origin'), false);
+  const preview = orderDestination(order);
+  assert.equal(new URL(preview.map).searchParams.get('query'), '30.19,31.13');
+  assert.equal(preview.notes, 'Call on arrival');
+  assert.equal(orderDestination({ notes: 'Call on arrival' }).map, undefined);
+});
 function renderWorkspace(props, hash = '#page=delivery') {
   const originalLocation = globalThis.location;
   globalThis.location = new URL(hash, 'https://kapinda.example');
@@ -117,7 +131,7 @@ test('all workspace variants show contact and map for orders before selecting a 
     assert.match(queue, /Second customer/);
     assert.match(queue, /href="tel:01098765432"/);
     assert.match(queue, /Second street/);
-    assert.match(queue, /openstreetmap\.org/);
+    assert.match(queue, /google\.com\/maps\/search\//);
     assert.doesNotMatch(html, /workspace-details-screen/);
   }
 });

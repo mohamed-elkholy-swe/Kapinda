@@ -69,6 +69,14 @@ public class RestaurantWorkspaceController {
     request.validateEditorFields();
     return restaurants.updateMenuItem(id, itemId, request);
   }
+  @PutMapping("/{id}/menu/{itemId}/offer")
+  public MenuItem updateMenuOffer(@RequestAttribute AuthenticatedUser authenticatedUser,
+      @PathVariable String id, @PathVariable String itemId,
+      @Valid @RequestBody RestaurantService.MenuOfferUpdate request) {
+    accounts.requireRestaurant(authenticatedUser, id);
+    return restaurants.updateMenuOffer(id, itemId, request);
+  }
+
   @DeleteMapping("/{id}/menu/{itemId}")
   @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
   public void deleteItem(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String id, @PathVariable String itemId) {

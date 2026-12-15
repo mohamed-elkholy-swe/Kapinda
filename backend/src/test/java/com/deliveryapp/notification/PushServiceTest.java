@@ -27,7 +27,7 @@ class PushServiceTest {
   @Test void successfulSendRemovesOnlyDeliveredJob() throws Exception {
     ready();
     service.deliver();
-    verify(sender).send("token",job.id);
+    verify(sender).sendOrderStatus("token", job.id, OrderStatusCopy.forStatus(OrderStatus.READY));
     verify(jobs).delete(job);
   }
   @Test void accountSwitchInvalidatesPreviouslyQueuedMessages() {
@@ -46,14 +46,15 @@ class PushServiceTest {
   }
   @Test void invalidFirebaseTokenIsRemoved() throws Exception {
     ready();
-    doThrow(new FirebasePushSender.SendFailure(MessagingErrorCode.UNREGISTERED)).when(sender).send(anyString(),anyString());
+    doThrow(new FirebasePushSender.SendFailure(MessagingErrorCode.UNREGISTERED))
+        .when(sender).sendOrderStatus(anyString(), anyString(), any());
     service.deliver();
     verify(devices).delete(device);
     verify(jobs).delete(job);
   }
   @Test void temporaryFailuresBackOffAndEventuallyStop() throws Exception {
     ready();
-    doThrow(new IllegalStateException()).when(sender).send(anyString(),anyString());
+    doThrow(new IllegalStateException()).when(sender).sendOrderStatus(anyString(), anyString(), any());
     service.deliver();
     assertEquals(1,job.attempts);
     assertTrue(job.nextAttempt.isAfter(Instant.now()));

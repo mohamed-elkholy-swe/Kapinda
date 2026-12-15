@@ -1,8 +1,11 @@
 package com.deliveryapp.order;
 import com.deliveryapp.account.*;
+import jakarta.validation.Valid;
 import java.util.*;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/restaurant-workspace/orders")
 public class RestaurantOrdersController {
@@ -33,7 +36,7 @@ public class RestaurantOrdersController {
       return new OrderResponse(full.id(), status, full.customerPhone(), full.customerAddress(),
         full.area(), items, subtotal, 0, subtotal, full.createdAt(), canUpdate, full.customerName(),
         full.deliveryAssigned(), full.deliveryPersonName(), full.deliveryPersonPhone(), full.notes(),
-        full.locationNotes(), null);
+        full.locationNotes(), null, full.cancellationReason());
     }).toList();
   }
 
@@ -53,5 +56,24 @@ public class RestaurantOrdersController {
     }
     if(!candidates.contains(selectedRestaurant)) throw new SecurityException("Only assigned restaurants can update this order");
     orders.updateRestaurantStatus(order,selectedRestaurant,status,authenticatedUser.uid());
+  }
+
+  @PostMapping("/{id}/cancel")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  @Transactional
+  public void cancel(@RequestAttribute("authenticatedUser") AuthenticatedUser user, @PathVariable Long id,
+      @Valid @RequestBody(required = false) CancelOrderRequest request) {
+    var account = accounts.requireRole(user, AccountRole.RESTAURANT);
+    if (account.getRole() == AccountRole.SUB_ADMIN) throw new SecurityException("This role cannot cancel orders.");
+    var order = repository.lockById(id).orElseThrow(() -> new OrderNotFoundException(String.valueOf(id)));
+    if (!account.getRole().isAdministrator() && order.getItems().stream()
+        .noneMatch(item -> account.getRestaurantIds().contains(item.getRestaurantId()))) {
+      throw new SecurityException("Only a restaurant on this order can cancel it.");
+    }
+    if (order.getStatus() == OrderStatus.OUT_FOR_DELIVERY || order.getStatus() == OrderStatus.DELIVERED) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT,
+        "لا يمكن للمطعم إلغاء الطلب بعد استلامه للتوصيل. / The restaurant cannot cancel an order after pickup.");
+    }
+    orders.cancelLocked(order, request == null ? null : request.reason(), user.uid());
   }
 }

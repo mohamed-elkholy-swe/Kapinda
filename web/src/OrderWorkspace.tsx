@@ -1,3 +1,5 @@
+import { useLocalizedOrders } from './useLocalizedOrders';
+import { selectedOptionText } from './orderOptionSummary';
 import Icon from './Icon';
 import useHistoryState from './useHistoryState';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -19,10 +21,24 @@ export function CourierContact({ order, t, compact = false }: { order: Order; t:
   return <div className="courier-contact"><strong>{t('مندوب التوصيل', 'Delivery partner')}</strong>{assigned ? <><p>{order.deliveryPersonName || t('الاسم غير متاح', 'Name unavailable')}</p>{phone ? <a className="order-courier-phone" href={`tel:${phone}`}>☎ <span dir="ltr">{order.deliveryPersonPhone}</span></a> : <p className="muted">{t('رقم الهاتف غير متاح', 'Phone unavailable')}</p>}</> : <><p>{t('لم يتم تعيين مندوب بعد', 'Not assigned yet')}</p><small className="muted">{t('بيانات المندوب تظهر بعد استلام الطلب.', 'Courier details appear after the order is claimed.')}</small></>}</div>;
 }
 
-export function orderDestination(order: Order) {
+export function orderDestination(order: Order, navigate = false) {
   const map = order.notes?.match(/(?:^|\n)Map: (https:\/\/www\.openstreetmap\.org\/\?mlat=-?[\d.]+&mlon=-?[\d.]+#map=17\/-?[\d.]+\/-?[\d.]+)$/);
   const notes = map ? order.notes?.slice(0, map.index).trim() : order.notes;
-  return { map: map?.[1], notes };
+  return { map: map ? googleOrderMap(map[1], navigate) : undefined, notes };
+}
+
+function googleOrderMap(map: string, navigate: boolean) {
+  const pin = new URL(map).searchParams;
+  const latitude = pin.get('mlat');
+  const longitude = pin.get('mlon');
+  if (!latitude || !longitude || !Number.isFinite(Number(latitude)) || !Number.isFinite(Number(longitude))
+      || Math.abs(Number(latitude)) > 85 || Math.abs(Number(longitude)) > 180) return undefined;
+
+  const coordinates = `${latitude},${longitude}`;
+  if (!navigate) return `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: coordinates })}`;
+  const directions = new URLSearchParams({ api: '1', destination: coordinates,
+    travelmode: 'driving', dir_action: 'navigate' });
+  return `https://www.google.com/maps/dir/?${directions}`;
 }
 
 export function RestaurantProgress({ order, t }: { order: Order; t: Translate }) {
@@ -38,11 +54,13 @@ type Props = {
   action?: (order: Order) => ReactNode;
   filters?: boolean;
   restaurant?: boolean;
+  navigate?: (order: Order) => boolean;
   initialOrderId?: string;
   onInitialOrderHandled?: () => void;
 };
 
-export default function OrderWorkspace({ orders, t, money, action, filters = true, restaurant = false, initialOrderId, onInitialOrderHandled }: Props) {
+export default function OrderWorkspace({ orders: savedOrders, t, money, action, filters = true, restaurant = false, navigate, initialOrderId, onInitialOrderHandled }: Props) {
+  const orders = useLocalizedOrders(savedOrders);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
   const [day, setDay] = useState(() => cairoOrderDay(new Date()));
@@ -82,7 +100,7 @@ export default function OrderWorkspace({ orders, t, money, action, filters = tru
       {t('العودة إلى الطلبات', 'Back to orders')}
     </button>
     <WorkspaceOrderDetails order={selected} t={t} money={money} timestamp={timestamp(selected)}
-      action={action?.(selected)} restaurant={restaurant} headingRef={detailHeading} />
+      action={action?.(selected)} restaurant={restaurant} headingRef={detailHeading} navigate={navigate?.(selected)} />
   </section>;
   return <div className="order-workspace">
     {filters && <div className="toolbar workspace-toolbar">
@@ -122,7 +140,7 @@ export default function OrderWorkspace({ orders, t, money, action, filters = tru
                 )}
                 <small>{timestamp(order)}</small>
               </td>
-              <td><OrderCustomer order={order} t={t} /></td>
+              <td><OrderCustomer order={order} t={t} navigate={navigate?.(order)} /></td>
               <td><StatusBadge status={order.status} t={t} /></td>
               <td><strong>{money(order.total)}</strong></td>
             </tr>)}</tbody>
@@ -132,8 +150,8 @@ export default function OrderWorkspace({ orders, t, money, action, filters = tru
   </div>;
 }
 
-function OrderCustomer({ order, t, showNotes = false }: { order: Order; t: Translate; showNotes?: boolean }) {
-  const { map } = orderDestination(order);
+function OrderCustomer({ order, t, showNotes = false, navigate }: { order: Order; t: Translate; showNotes?: boolean; navigate?: boolean }) {
+  const { map } = orderDestination(order, navigate);
   const phone = order.customerPhone?.replace(/[^+0-9]/g, '');
   const address = order.customerAddress?.trim();
   const area = order.area?.trim();
@@ -149,9 +167,9 @@ function OrderCustomer({ order, t, showNotes = false }: { order: Order; t: Trans
   </div>;
 }
 
-export function WorkspaceOrderDetails({ order, t, money, timestamp, action, restaurant = false, headingRef }: {
+export function WorkspaceOrderDetails({ order, t, money, timestamp, action, restaurant = false, headingRef, navigate }: {
   order: Order; t: Translate; money: (value: number) => string; timestamp: string;
-  action: ReactNode; restaurant?: boolean; headingRef?: React.Ref<HTMLHeadingElement>;
+  action: ReactNode; restaurant?: boolean; headingRef?: React.Ref<HTMLHeadingElement>; navigate?: boolean;
 }) {
   const { notes } = orderDestination(order);
   const groups = new Map<string, Order['items']>();
@@ -161,7 +179,7 @@ export function WorkspaceOrderDetails({ order, t, money, timestamp, action, rest
     if (group) group.push(item);
     else groups.set(key, [item]);
   }
-  const discount = Math.max(0, order.subtotal + order.deliveryFee - order.total);
+  const discount = Math.max(0, order.subtotal + order.deliveryFee + (order.serviceFee ?? 0) - (order.deliveryDiscount ?? 0) - order.total);
   return <article className="workspace-order-detail panel">
     <header className="order-card-top">
       <StatusBadge status={order.status} t={t} />
@@ -169,8 +187,11 @@ export function WorkspaceOrderDetails({ order, t, money, timestamp, action, rest
     <div><h2 id="staff-order-title" ref={headingRef} tabIndex={-1}>{t('تفاصيل الطلب', 'Order details')} #{order.id}</h2><time className="muted">{timestamp}</time></div>
     <section className="workspace-detail-section">
       <h3>{t('العميل وموقع التوصيل', 'Customer & destination')}</h3>
-      <OrderCustomer order={order} t={t} showNotes />
+      <OrderCustomer order={order} t={t} showNotes navigate={navigate} />
     </section>
+    {order.status === 'CANCELLED' && order.cancellationReason && <p className="workspace-note">
+      <strong>{t('سبب الإلغاء', 'Cancellation reason')}</strong><br /><bdi>{order.cancellationReason}</bdi>
+    </p>}
     {action && <div className="workspace-detail-action">{action}</div>}
     <section className="workspace-detail-section">
       <h3>{t('المطاعم والأصناف', 'Restaurants & items')}</h3>
@@ -179,7 +200,7 @@ export function WorkspaceOrderDetails({ order, t, money, timestamp, action, rest
           {items[0].restaurantStatus && <StatusBadge status={items[0].restaurantStatus} t={t} />}
         </div>
         <ul>{items.map((item, index) => <li className="total-row" key={index}>
-          <span>{item.quantity} × {item.itemName}{item.selectedOptions && <small className="cart-option-label workspace-note">{item.selectedOptions}</small>}</span>
+          <span>{item.quantity} × {item.itemName}{item.selectedOptions && <small className="cart-option-label workspace-note">{selectedOptionText(item, t)}</small>}</span>
           <strong>{money(item.lineTotal)}</strong>
         </li>)}</ul>
       </section>)}
@@ -189,6 +210,8 @@ export function WorkspaceOrderDetails({ order, t, money, timestamp, action, rest
       <h3>{t('حساب الطلب', 'Payment summary')}</h3>
       <div className="total-row"><span>{t('إجمالي الأصناف', 'Items subtotal')}</span><span>{money(order.subtotal)}</span></div>
       {!restaurant && <div className="total-row"><span>{t('رسوم التوصيل', 'Delivery fee')}</span><span>{money(order.deliveryFee)}</span></div>}
+      {!restaurant && (order.serviceFee ?? 0) > 0 && <div className="total-row"><span>{t('رسوم الخدمة', 'Service fee')}</span><span>{money(order.serviceFee ?? 0)}</span></div>}
+      {!restaurant && (order.deliveryDiscount ?? 0) > 0 && <div className="total-row"><span>{t('خصم التوصيل', 'Delivery discount')}</span><span>-{money(order.deliveryDiscount ?? 0)}</span></div>}
       {!restaurant && discount > 0 && <div className="total-row"><span>{t('الخصم', 'Discount')}{order.discountCode && <> · <bdi>{order.discountCode}</bdi></>}</span><span>−{money(discount)}</span></div>}
       <div className="total-row"><strong>{t('الإجمالي', 'Total')}</strong><strong>{money(order.total)}</strong></div>
     </section>

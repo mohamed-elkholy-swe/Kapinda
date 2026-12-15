@@ -11,6 +11,7 @@ public class PushJob {
   public String status;
   @Column(length=250) public String broadcastTitle;
   @Column(length=1100) public String broadcastBody;
+  @Column(length=100) public String offerRestaurantId;
   public int attempts;
   public Instant nextAttempt;
   protected PushJob() {}

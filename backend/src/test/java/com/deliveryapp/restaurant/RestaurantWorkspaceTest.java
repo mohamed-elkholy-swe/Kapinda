@@ -22,6 +22,8 @@ class RestaurantWorkspaceTest {
     var request = RestaurantRequests.valid("food");
     assertThrows(SecurityException.class, () -> controller.update(staff, "someone-elses", request));
     assertThrows(SecurityException.class, () -> controller.deleteItem(staff, "someone-elses", "dish"));
+    assertThrows(SecurityException.class, () -> controller.updateMenuOffer(staff, "someone-elses", "dish",
+        new RestaurantService.MenuOfferUpdate(null, null, null, null)));
     assertThrows(SecurityException.class, () -> controller.addCategory(staff, "someone-elses", new SaveMenuCategoryRequest("Pizza")));
     verifyNoInteractions(restaurants);
   }

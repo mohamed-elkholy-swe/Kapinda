@@ -1,8 +1,10 @@
-import CheckoutDiscount, { type AppliedDiscount } from './CheckoutDiscount';
+import { StoreNames } from './useLocalizedOrders';
+import CheckoutDiscount, { deliveryDiscountFor, type AppliedDiscount } from './CheckoutDiscount';
 import RestaurantReviews from './RestaurantReviews';
 import PhoneLogin from './PhoneLogin';
 import { asciiDigits } from './phoneLoginUtils';
-import { configuredProduct, configurationKey } from './productOptions';
+import { configuredProduct, configurationKey, repriceCartLine, withCampaignPrice } from './productOptions';
+import type { HomeSettings, Offer } from './HomeSettings';
 import { orderingIsOpen, orderingNoticeAr, orderingNoticeEn, localizeOrderingMessage } from './orderingHours';
 import { authErrorMessage } from './authErrors';
 import HomeBrowse from './HomeBrowse';
@@ -18,6 +20,7 @@ import useAutoRefresh from './useAutoRefresh';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { deleteUser, GoogleAuthProvider, onAuthStateChanged, signInWithCredential, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { api, auth } from './api';
+import { loadServiceFee, type ServiceFee } from './ServiceFeeSettings';
 import { type Account, type Line, type Order, type Restaurant, type RestaurantSummary, type ProductSelection } from './types';
 import Admin from './Admin';
 import Avatar from './Avatar';
@@ -31,11 +34,12 @@ import Delivery from './Delivery';
 import RestaurantWorkspace from './RestaurantWorkspace';
 import { diagnostic, errorCode } from './diagnostics';
 
-const checkoutFields = ['customerName', 'phone', 'pin'] as const;
+const checkoutFields = ['customerName', 'phone', 'pin', 'address'] as const;
 type CheckoutField = typeof checkoutFields[number];
 type CheckoutErrors = Partial<Record<CheckoutField, [string, string]>>;
 
 export default function App() {
+  const [, setAdminUserId] = useHistoryState<string>('adminUserId', '');
   const [adminSection, setAdminSection] = useHistoryState<string>('admin', 'overview');
   const [, setDeliveryTab] = useHistoryState<string>('deliveries', 'available');
   const [lang, setLang] = useState<'ar' | 'en'>(() => { try { return localStorage.getItem('kapinda:language') === 'en' ? 'en' : 'ar' } catch { return 'ar' } });
@@ -56,21 +60,63 @@ export default function App() {
   const [restaurants, setRestaurants] = useState<RestaurantSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => {
+    const mobile = window.matchMedia('(max-width: 600px)');
+    const closeMobileSearch = () => {
+      if (!mobile.matches) setSearchOpen(false);
+    };
+    mobile.addEventListener('change', closeMobileSearch);
+    return () => mobile.removeEventListener('change', closeMobileSearch);
+  }, []);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [restaurantOffers, setRestaurantOffers] = useHistoryState<string>('restaurantOffers', '');
   const [restaurantId, setRestaurantId] = useHistoryState<string>('restaurant', '');
   const [restaurantCache, setRestaurantCache] = useState<Record<string, Restaurant>>({});
+  const [offers, setOffers] = useState<Offer[]>([]);
   const cachedRestaurant = restaurantCache[restaurantId];
   const selected = cachedRestaurant ? {
     ...cachedRestaurant,
     name: t(cachedRestaurant.details?.nameAr ?? '', cachedRestaurant.details?.nameEn ?? '') || cachedRestaurant.name,
+    menu: cachedRestaurant.menu.map(item => withCampaignPrice(item, cachedRestaurant.id, offers)),
   } : null;
   const [menuError, setMenuError] = useState('');
   const [menuRequest, setMenuRequest] = useState(0);
   const setSelected = (restaurant: { id: string } | null) => setRestaurantId(restaurant?.id || '');
-  const [cart, setCart] = useState<Line[]>([]);
+  const [cartLines, setCart] = useState<Line[]>([]);
   const [view, setView] = useHistoryState<'browse' | 'reviews' | 'cart' | 'track' | 'admin' | 'profile' | 'orders' | 'restaurant' | 'delivery' | 'workspace' | 'restaurantOrders' | 'notifications'>('page', 'browse');
+  const cart = cartLines.map(line => {
+    const item = restaurantCache[line.restaurantId]?.menu.find(row => row.id === line.menuItemId);
+    return item ? repriceCartLine(line, item, offers) : line;
+  });
+  const restaurantIdsKey = JSON.stringify([...new Set(cartLines.map(line => line.restaurantId))]);
+  const [priceAttempt, refreshPrices] = useState(0);
+  const [pricing, setPricing] = useState<{ key: string; error?: boolean }>();
+  const pricesReady = pricing?.key === restaurantIdsKey && !pricing.error;
+  const pricesFailed = pricing?.key === restaurantIdsKey && pricing.error;
+  useEffect(() => {
+    if (view !== 'restaurant' && view !== 'cart') return;
+    const basketStores: string[] = view === 'cart' ? JSON.parse(restaurantIdsKey) : [];
+    if (view === 'cart' && !basketStores.length) return;
+    let active = true;
+    setPricing(undefined);
+    Promise.all([
+      api<HomeSettings>('/home-settings'),
+      Promise.all(basketStores.map(id => api<Restaurant>(`/restaurants/${encodeURIComponent(id)}`))),
+    ]).then(([settings, menus]) => {
+      if (!active) return;
+      setOffers(settings.offers);
+      if (view === 'cart') {
+        setRestaurantCache(cache => ({ ...cache, ...Object.fromEntries(menus.map(menu => [menu.id, menu])) }));
+        setPricing({ key: restaurantIdsKey });
+      }
+    }).catch(() => {
+      if (active && view === 'cart') setPricing({ key: restaurantIdsKey, error: true });
+    });
+    return () => { active = false; };
+  }, [view, restaurantIdsKey, priceAttempt]);
+  useAutoRefresh(async () => { refreshPrices(value => value + 1); }, view === 'restaurant' || view === 'cart');
   useEffect(() => { window.scrollTo(0, 0); }, [view]);
   useEffect(() => {
     if (!['restaurant', 'reviews'].includes(view) || !restaurantId) return;
@@ -107,8 +153,9 @@ export default function App() {
   const [account, setAccount] = useState<Account | null>(null);
   const isCourier = account?.role === 'DELIVERY';
   const isRestaurant = account?.role === 'RESTAURANT';
-  const canShop = !isCourier && !isRestaurant;
-  const ordersView = isRestaurant ? 'restaurantOrders' : isCourier ? 'delivery' : 'orders';
+  const adminUser = isAdministrator(account?.role);
+  const canShop = !isCourier && !isRestaurant && !adminUser;
+  const ordersView = adminUser ? 'admin' : isRestaurant ? 'restaurantOrders' : isCourier ? 'delivery' : 'orders';
   const ordersLabel = isRestaurant ? t('طلبات المطعم', 'Restaurant orders')
     : isCourier ? t('طلبات التوصيل', 'Delivery orders') : t('طلباتي', 'My orders');
   const courierProfileComplete = !!account?.displayName?.trim() && (account?.phoneNumber?.replace(/\D/g, '').length ?? 0) >= 10;
@@ -201,7 +248,7 @@ export default function App() {
     }
   }, [account?.role, view]);
   const googleSigningIn = useRef(false);
-  async function syncAccount(initial = false, loadedAccount?: Account) {
+  async function syncAccount(loadedAccount?: Account) {
     if (googleSigningIn.current) return;
     setAccountError('');
     diagnostic('account.sync.started');
@@ -232,7 +279,7 @@ export default function App() {
           return;
         }
         setAccount(result);
-        setView(current => initial && isAdministrator(result.role) && current === 'browse' ? 'admin' : current === 'admin' && !isAdministrator(result.role) || (current === 'workspace' || current === 'restaurantOrders') && !canManageRestaurants(result.role) || current === 'delivery' && !canUseDelivery(result.role) ? 'browse' : current);
+        setView(current => current === 'admin' && !isAdministrator(result.role) || (current === 'workspace' || current === 'restaurantOrders') && !canManageRestaurants(result.role) || current === 'delivery' && !canUseDelivery(result.role) ? 'browse' : current);
         diagnostic('account.sync.succeeded');
       }
     }
@@ -252,7 +299,7 @@ export default function App() {
       if (next) {
         hadUser = true;
         setLogin(false);
-        void syncAccount(true);
+        void syncAccount();
       }
       else {
         if (hadUser) {
@@ -304,7 +351,7 @@ export default function App() {
         await signInWithCredential(auth, credential);
       }
       googleSigningIn.current = false;
-      await syncAccount(true, existing.status === 'REMOVED' ? undefined : existing);
+      await syncAccount(existing.status === 'REMOVED' ? undefined : existing);
       diagnostic('auth.google.succeeded');
     } catch (e) {
       if (removedUser && auth.currentUser === removedUser) await signOut(auth);
@@ -317,7 +364,7 @@ export default function App() {
   }
   function add(restaurant: Restaurant, item: Restaurant['menu'][number], selections: ProductSelection[] = []) {
     if (!canShop) return;
-    const configured = configuredProduct(item, selections);
+    const configured = configuredProduct(item, selections, t);
     const key = configurationKey(restaurant.id, item.id, selections);
     setCart(current => {
       const found = current.find(line => (line.key || configurationKey(line.restaurantId, line.menuItemId, line.selections)) === key);
@@ -328,13 +375,12 @@ export default function App() {
   const [contactDraft, setContactDraft] = useState<Partial<Record<'customerName' | 'phone', string>>>({});
   useEffect(() => { setContactDraft({}); }, [user?.uid, view]);
 
-  const restaurantIdsKey = JSON.stringify([...new Set(cart.map(line => line.restaurantId))]);
   const latitude = deliveryLocation?.lat;
   const longitude = deliveryLocation?.lng;
   const quoteKey = JSON.stringify([user?.uid, restaurantIdsKey, latitude, longitude]);
   const [quote, setQuote] = useState<{ key: string; fee?: number; kilometers?: number; provider?: string; error?: string }>();
   const [quoteAttempt, refreshQuote] = useState(0);
-  const discountScope = JSON.stringify([user?.uid, restaurantIdsKey]);
+  const discountScope = user?.uid ?? '';
   const [discountSelection, setDiscountSelection] = useState<{ scope: string; value: AppliedDiscount }>();
   const appliedDiscount = discountSelection?.scope === discountScope ? discountSelection.value : undefined;
   const deliveryFee = quote?.key === quoteKey ? quote.fee : undefined;
@@ -370,11 +416,25 @@ export default function App() {
 
   const requiredMark = <span className="checkout-required" aria-hidden="true"> *</span>;
   const subtotal = cart.reduce((sum, line) => sum + line.price * line.quantity, 0);
-  const discountAmount = Math.min(subtotal, appliedDiscount?.amount ?? 0);
+  const deliveryDiscount = deliveryDiscountFor(appliedDiscount, deliveryFee ?? 0);
+  const [serviceFeeSettings, setServiceFeeSettings] = useState<ServiceFee>();
+  const [serviceFeeError, setServiceFeeError] = useState(false);
+  const [serviceFeeAttempt, refreshServiceFee] = useState(0);
+  useEffect(() => {
+    setServiceFeeSettings(undefined);
+    setServiceFeeError(false);
+    if (!canShop || view !== 'cart') return;
+    let mounted = true;
+    loadServiceFee().then(settings => { if (mounted) setServiceFeeSettings(settings); })
+      .catch(() => { if (mounted) setServiceFeeError(true); });
+    return () => { mounted = false; };
+  }, [canShop, view, serviceFeeAttempt]);
+  const serviceFee = serviceFeeSettings?.mode === 'FIXED' ? serviceFeeSettings.amount :
+    serviceFeeSettings?.mode === 'PERCENTAGE' ? Math.round(subtotal * serviceFeeSettings.amount / 100) : 0;
   const count = cart.reduce((sum, line) => sum + line.quantity, 0);
   async function checkout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canShop || submitting.current || !cart.length) return;
+    if (!canShop || submitting.current || !cart.length || !pricesReady) return;
     setCheckoutAttempted(true);
     setCheckoutSubmitError('');
     const data = new FormData(event.currentTarget);
@@ -389,6 +449,8 @@ export default function App() {
       errors.phone = ['أدخل رقم موبايل صحيح.', 'Enter a valid phone number.'];
     }
     if (!deliveryLocation) errors.pin = ['حدد موقع التوصيل على الخريطة.', 'Choose your delivery location on the map.'];
+    if (!customerAddress) errors.address = ['أدخل العنوان بالتفصيل.', 'Enter your detailed address.'];
+    else if (customerAddress.length > 255) errors.address = ['العنوان يجب ألا يزيد عن ٢٥٥ حرفًا.', 'Enter an address of at most 255 characters.'];
     setCheckoutErrors(errors);
     const firstInvalid = checkoutFields.find(field => errors[field]);
     if (firstInvalid) {
@@ -417,7 +479,7 @@ export default function App() {
       showCheckoutFeedback();
       return;
     }
-    if (deliveryFee === undefined) {
+    if (deliveryFee === undefined || !serviceFeeSettings) {
       showCheckoutFeedback();
       return;
     }
@@ -428,8 +490,8 @@ export default function App() {
     try {
       await api<Order>('/orders', {
         method: 'POST', body: JSON.stringify({
-          customerName, customerPhone, customerAddress, notes, expectedDeliveryFee: deliveryFee,
-          discountCode: discountAmount > 0 ? appliedDiscount?.code : undefined, expectedDiscount: discountAmount,
+          customerName, customerPhone, customerAddress, notes, expectedDeliveryFee: deliveryFee, expectedServiceFee: serviceFee,
+          discountCode: deliveryDiscount > 0 ? appliedDiscount?.code : undefined, expectedDiscount: deliveryDiscount,
           destination: { latitude: deliveryLocation.lat, longitude: deliveryLocation.lng },
           items: cart.map(({ restaurantId, menuItemId, quantity, selections, price }) => ({
             restaurantId, menuItemId, quantity, selections, expectedPrice: price
@@ -440,6 +502,13 @@ export default function App() {
       setDiscountSelection(undefined); setCart([]); setView('orders'); setNotice(t('تم تأكيد طلبك بنجاح', 'Your order is confirmed'));
     } catch (error) {
       const failure = message(error);
+      if (failure.startsWith('Price changed.')) refreshPrices(value => value + 1);
+      if (failure.startsWith('The service fee has changed.')) {
+        refreshServiceFee(value => value + 1);
+        setCheckoutSubmitError(t('تغيرت رسوم الخدمة. راجع الإجمالي الجديد وحاول مرة أخرى.', failure));
+        showCheckoutFeedback();
+        return;
+      }
       if (failure.startsWith('The delivery fee has changed.')) {
         setQuote(undefined);
         refreshQuote(value => value + 1);
@@ -451,6 +520,15 @@ export default function App() {
       setPlacingOrder(false);
     }
   }
+  function openRoleOrders() {
+    if (!user) {
+      setLogin(true);
+      return;
+    }
+    if (adminUser) setAdminSection('orders');
+    setView(ordersView);
+  }
+  const storeNames = new Map(restaurants.map(r => [r.id, t(r.nameAr || r.name, r.nameEn || r.name).trim() || r.name]));
   return <>
     {user && account?.status === 'ACTIVE' && !login && <PushPrompt key={user.uid} uid={user.uid} t={t} />}
     <div className="topline">{t('من مطاعم مدينتك، لحد باب بيتك', 'From your local favourites, straight to your door')} <span>{t('القناطر الخيرية', 'Al Qanater El Khayria')}</span></div>
@@ -458,23 +536,23 @@ export default function App() {
       setView('browse');
       setSelected(null);
     }}><BrandMark /><span>{t('كابيندا', 'Kapinda')}<small>{t('طازة ومحلي', 'FRESH & LOCAL')}</small></span></button>
-      {isAdministrator(account?.role) && <nav className="staff-navigation" aria-label={t('القائمة الرئيسية', 'Main navigation')}>
-        <button onClick={() => setView('admin')}>{t('الإدارة', 'Admin')}</button>
-      </nav>}
       {canShop && view === 'browse' && <button className="header-location home-delivery-location" onClick={() => setLocationOpen('choose')}><span className="location-icon"><Icon name="pin" size={24} /></span><span><small>{t("التوصيل إلى", "Deliver to")}</small><strong>{deliveryLocation?.label || t("اختر مكان التوصيل", "Choose delivery location")}</strong></span><Icon name="chevron" size={18} /></button>}<div className="header-actions"><button
         className="header-home-link"
         aria-label={t("الرئيسية", "Home")}
         title={t("الرئيسية", "Home")}
         onClick={() => {
+          setSearchOpen(false);
+          setSearch('');
+          setCategory('');
           setView("browse");
           setSelected(null);
         }}
       ><Icon name="home" size={23} /></button><button
         className={canShop ? 'header-orders-link' : 'header-orders-link courier-header-action'}
         aria-label={ordersLabel}
-        aria-current={view === ordersView ? 'page' : undefined}
+        aria-current={view === ordersView && (!adminUser || adminSection === 'orders') ? 'page' : undefined}
         title={ordersLabel}
-        onClick={() => user ? setView(ordersView) : setLogin(true)}
+        onClick={openRoleOrders}
       ><Icon name="orders" /></button>{isRestaurant && <button
         className="header-restaurants-link courier-header-action"
         aria-label={t('مطاعمي', 'My restaurants')}
@@ -489,8 +567,15 @@ export default function App() {
       ><Icon name={theme === 'light' ? 'moon' : 'sun'} size={23} /></button>{!user && <button className="header-guest-notifications" aria-label={t('الإشعارات', 'Notifications')} onClick={() => setLogin(true)}><Icon name="bell" /></button>}{user && account && <NotificationBell
         key={user.uid + account.role + (account.restaurantIds || []).join(',')}
         t={t}
+        storeNames={storeNames}
         openOnArrival={view === 'notifications'}
-        onOpen={(target, status) => {
+        onOpen={(target, status, offerRestaurantId) => {
+          if (status === 'OFFER' && offerRestaurantId) {
+            setRestaurantId(offerRestaurantId);
+            setRestaurantOffers('1');
+            setView('restaurant');
+            return;
+          }
           setView(target);
           if (target === 'admin') setAdminSection('orders');
           if (target === 'delivery') setDeliveryTab(status === 'READY' ? 'available' : 'mine');
@@ -510,12 +595,7 @@ export default function App() {
         }}
       ><Icon name="user" size={22} /><span>{t("دخول", "Sign in")}</span></button>}{canShop && <button aria-label={t('فتح السلة', 'Open basket')} className="primary basket-button" onClick={() => setView('cart')}><Icon name="bag" /><span className="basket-label">{t('السلة', 'Basket')}</span> <b>{count}</b></button>}</div>
     </header>
-    {isAdministrator(account?.role) && <div className="mobile-admin-context"><span><Icon name="settings" size={17} />{account?.role === 'SUB_ADMIN' ? t('مساحة المدير المساعد', 'Sub Admin workspace') : t('مساحة الإدارة', 'Admin workspace')}</span><button onClick={() => {
-if (view === 'admin') setView('browse'); else {
-        setAdminSection('overview');
-        setView('admin');
-      }
-}}>{view === 'admin' ? t('تصفح كعميل', 'Customer view') : t('فتح الإدارة', 'Open dashboard')}</button></div>}
+    <StoreNames.Provider value={storeNames}>
     <main>
       {error && <div className="alert" role="alert">{localizeOrderingMessage(error, t)}<button aria-label={t('إغلاق', 'Dismiss')} onClick={() => setError('')}>×</button></div>}
       {accountError && <div className="alert" role="alert">{t('تعذر تحميل حسابك.', 'Could not load your account.')} {accountError} <button onClick={() => void syncAccount()}>{t('إعادة المحاولة', 'Retry')}</button></div>}
@@ -530,9 +610,16 @@ if (view === 'admin') setView('browse'); else {
         onChoose={location => {
           setLocationChoice({ uid, location });
           clearCheckoutError('pin');
+          if (location.address?.trim()) clearCheckoutError('address');
           setCheckoutSubmitError('');
         }}
       />}
+      {adminUser && view === 'browse' && <section className="panel staff-admin-entry">
+        <strong><Icon name="grid" size={20} />{t('مساحة الإدارة', 'Admin workspace')}</strong>
+        <button className="primary" type="button" onClick={() => { setAdminSection('overview'); setView('admin'); }}>
+          {t('فتح لوحة التحكم', 'Open dashboard')}<Icon name="chevron" size={18} />
+        </button>
+      </section>}
       {view === 'browse' && <HomeBrowse
         actorUid={account ? user?.uid : undefined}
         restaurants={restaurants.map(restaurant => ({
@@ -543,7 +630,7 @@ if (view === 'admin') setView('browse'); else {
         loading={loading}
         t={t}
         search={search}
-        setSearch={setSearch}
+        setSearch={setSearch} searchOpen={searchOpen} setSearchOpen={setSearchOpen}
         category={category}
         setCategory={setCategory}
         onOpen={(r, offers) => {
@@ -580,7 +667,7 @@ if (view === 'admin') setView('browse'); else {
             {cart.map((line, index) => <div className="cart-line" key={line.key || `${line.restaurantId}-${line.menuItemId}`}>
               <div>
                 <h3>{line.name}</h3>
-                <small>{line.restaurantName}</small>
+                <small>{storeNames.get(line.restaurantId) || line.restaurantName}</small>
                 {line.optionLabels?.map((label, i) => <small className="cart-option-label" key={i}>{t(label.ar, label.en)}</small>)}
                 <p>{money(line.price * line.quantity)}</p>
               </div>
@@ -616,11 +703,15 @@ if (view === 'admin') setView('browse'); else {
               <div><Icon name="truck" /><span>{t('رسوم التوصيل', 'Delivery fee')}<strong>{money(deliveryFee)}</strong></span></div>
             </div>}
             <CheckoutDiscount key={discountScope} t={t} enabled={!!user && account?.status === 'ACTIVE'}
-              storeIds={JSON.parse(restaurantIdsKey)} applied={appliedDiscount}
+              applied={appliedDiscount}
               onApply={value => setDiscountSelection(value ? { scope: discountScope, value } : undefined)} />
-            {discountAmount > 0 && <div className="total-row"><span>{t('الخصم', 'Discount')}</span><strong>−{money(discountAmount)}</strong></div>}
-            {deliveryFee !== undefined && <div className="total-row checkout-grand-total">
-              <span>{t('الإجمالي', 'Total')}</span><strong>{money(subtotal + deliveryFee - discountAmount)}</strong>
+            <div className="total-row"><span>{t('رسوم الخدمة', 'Service fee')}</span>
+              {serviceFeeSettings ? <strong>{money(serviceFee)}</strong> : serviceFeeError ?
+                <button type="button" onClick={() => refreshServiceFee(value => value + 1)}>{t('إعادة المحاولة', 'Retry')}</button> :
+                <span role="status">{t('جارٍ التحميل', 'Loading')}</span>}</div>
+            {deliveryDiscount > 0 && <div className="total-row"><span>{t('خصم التوصيل', 'Delivery discount')}</span><strong>-{money(deliveryDiscount)}</strong></div>}
+            {deliveryFee !== undefined && serviceFeeSettings && <div className="total-row checkout-grand-total">
+              <span>{t('الإجمالي', 'Total')}</span><strong>{money(subtotal + deliveryFee - deliveryDiscount + serviceFee)}</strong>
             </div>}
           </div>
           <form className="panel form" onSubmit={checkout} noValidate>
@@ -681,15 +772,21 @@ if (view === 'admin') setView('browse'); else {
               </button>
               {fieldError('pin')}
             </div>
-            <label>{t('العنوان بالتفصيل (اختياري)', 'Full address (optional)')}
+            <label htmlFor="checkout-address"><span>{t('العنوان بالتفصيل', 'Detailed address')}{requiredMark}</span>
               <textarea
                 key={JSON.stringify([deliveryLocation?.id, deliveryLocation?.lat, deliveryLocation?.lng, deliveryLocation?.address])}
+                id="checkout-address"
                 name="address"
+                required
                 defaultValue={deliveryLocation?.address || ''}
                 maxLength={255}
+                aria-invalid={!!checkoutErrors.address}
+                aria-describedby={checkoutErrors.address ? 'checkout-address-error' : undefined}
+                onChange={() => clearCheckoutError('address')}
                 autoComplete="street-address"
                 placeholder={t('الشارع، العمارة، الدور، وعلامة مميزة', 'Street, building, floor, and a nearby landmark')}
               />
+              {fieldError('address')}
             </label>
             <label>{t('ملاحظات الطلب (اختياري)', 'Order notes (optional)')}
               <textarea
@@ -713,7 +810,9 @@ if (view === 'admin') setView('browse'); else {
                   <button type="button" onClick={recoverDeliveryQuote}>{deliveryRecoveryLabel}</button>
                 </div> : <p className="muted" role="status">{t('جاري حساب التوصيل. يمكنك تأكيد الطلب بمجرد ظهور الإجمالي.', 'Calculating delivery. You can place the order once the total appears.')}</p>)}
             </div>
-            <button className="primary" type="submit" disabled={placingOrder}>{placingOrder ? t('جاري إرسال الطلب…', 'Placing order…') : t('تأكيد الطلب', 'Place order')}</button>
+            {pricesFailed ? <button type="button" onClick={() => refreshPrices(value => value + 1)}>{t('إعادة تحميل الأسعار', 'Retry loading prices')}</button>
+              : !pricesReady && <p role="status">{t('جارٍ التحقق من الأسعار', 'Checking item prices…')}</p>}
+            <button className="primary" type="submit" disabled={placingOrder || !pricesReady}>{placingOrder ? t('جاري إرسال الطلب…', 'Placing order…') : t('تأكيد الطلب', 'Place order')}</button>
           </form>
         </div>}
       </section>}
@@ -737,6 +836,7 @@ if (view === 'admin') setView('browse'); else {
         }}
         restaurant={selected}
         cart={canShop ? cart : []}
+        promotions={offers}
         t={t}
         money={money}
         onBack={() => {
@@ -758,7 +858,7 @@ if (view === 'admin') setView('browse'); else {
           await loadRestaurants()
         }}
       />}
-      {view === 'delivery' && user && canUseDelivery(account?.role) && <Delivery supervisor={isAdministrator(account?.role)} key={user.uid} t={t} money={money}
+      {view === 'delivery' && user && canUseDelivery(account?.role) && <Delivery supervisor={isAdministrator(account?.role)} canCancel={account?.role !== 'SUB_ADMIN'} key={user.uid} t={t} money={money}
         profileComplete={courierProfileComplete}
         initialOrderId={courierProfileOrder}
         onOrderOpened={() => setCourierProfileOrder('')}
@@ -791,7 +891,7 @@ if (view === 'admin') setView('browse'); else {
           await signOut(auth!);
         })}
       />}
-      {view === 'restaurantOrders' && user && canManageRestaurants(account?.role) && <RestaurantOrders key={user.uid + (account?.restaurantIds || []).join(',')} t={t} money={money} />}
+      {view === 'restaurantOrders' && user && canManageRestaurants(account?.role) && <RestaurantOrders key={user.uid + (account?.restaurantIds || []).join(',')} t={t} money={money} canCancel={account?.role !== 'SUB_ADMIN'} />}
       {canShop && (view === 'orders' || view === 'track') && user && account && <Orders
         accountUid={user.uid}
         key={user.uid}
@@ -809,34 +909,29 @@ if (view === 'admin') setView('browse'); else {
         onChange={() => void loadRestaurants()}
       />}
     </main>
+    </StoreNames.Provider>
     {canShop && count > 0 && view !== 'cart' && <button className="fresh-floating-basket" onClick={() => setView('cart')}><Icon name="bag" /><strong>{count} {t('أصناف', 'items')} · {money(subtotal)}</strong><span>{t('عرض السلة', 'View basket')} <Icon name="arrow" size={19} /></span></button>}
-    {isAdministrator(account?.role) ? <nav className="mobile-bottom-nav admin-mobile-nav" aria-label={t('تنقل الإدارة', 'Administration navigation')}>{([
-      ['overview', 'home', t('الإدارة', 'Dashboard')], ['orders', 'orders', t('الطلبات', 'Orders')], ['restaurants', 'bag', t('المطاعم', 'Restaurants')], ['users', 'user', t('المستخدمون', 'Users')], ['delivery-areas', 'settings', t('مناطق التوصيل', 'Areas')], ['settings', 'settings', t('الإعدادات', 'Settings')]
+    {adminUser && view === 'admin' ? <nav className="mobile-bottom-nav admin-mobile-nav" aria-label={t('تنقل الإدارة', 'Administration navigation')}><button type='button' onClick={() => setView('browse')}><Icon name='home' /><span>{t('الرئيسية', 'Home')}</span></button>{([
+      ['overview', 'home', t('الإدارة', 'Dashboard')], ['orders', 'orders', t('الطلبات', 'Orders')], ['restaurants', 'bag', t('المطاعم', 'Restaurants')], ['users', 'user', t('المستخدمون', 'Users')], ['offers', 'gift', t('العروض', 'Offers')], ['settings', 'settings', t('الإعدادات', 'Settings')]
     ] as const).map(([section, icon, label]) => <button
       key={section}
       className={view === 'admin' && (adminSection === section || (section === 'restaurants' && ['menu', 'restaurant-form'].includes(adminSection))) ? 'active' : ''}
       aria-current={view === 'admin' && adminSection === section ? 'page' : undefined}
       onClick={() => {
+        if (section === 'users') setAdminUserId('');
         setAdminSection(section);
         setView('admin');
       }}
     ><Icon name={icon} /><span>{label}</span></button>)}
       <button
-        className={view === 'profile' ? 'active' : ''}
-        aria-current={view === 'profile' ? 'page' : undefined}
         onClick={() => setView('profile')}
       ><Icon name="user" /><span>{t('حسابي', 'Account')}</span></button>
-    </nav> : <><nav className="mobile-bottom-nav" aria-label={t('التنقل السريع', 'Quick navigation')}><button className={view === 'browse' ? 'active' : ''} onClick={() => setView('browse')}><Icon name="home" /><span>{t('الرئيسية', 'Home')}</span></button>{isRestaurant ? <button
+    </nav> : <><nav className="mobile-bottom-nav" aria-label={t('التنقل السريع', 'Quick navigation')}><button className={view === 'browse' && !searchOpen ? 'active' : ''} onClick={() => { setSearchOpen(false); setSearch(''); setCategory(''); setView('browse'); window.scrollTo(0, 0); }}><Icon name="home" /><span>{t('الرئيسية', 'Home')}</span></button>{isRestaurant ? <button
       className={view === 'workspace' ? 'active' : ''}
       onClick={() => setView('workspace')}
-    ><Icon name="food" /><span>{t('مطاعمي', 'My restaurants')}</span></button> : <button onClick={() => {
-      setView('browse');
-      setTimeout(() => {
-        const mobileSearch = document.getElementById('mobile-food-search');
-        const search = mobileSearch?.getClientRects().length ? mobileSearch : document.getElementById('desktop-food-search');
-        search?.focus();
-      }, 100);
-    }}><Icon name="search" /><span>{t('بحث', 'Search')}</span></button>}{!canShop ? <button className={view === ordersView ? 'active' : ''} onClick={() => setView(ordersView)}><Icon name="orders" /><span>{t('الطلبات', 'Orders')}</span></button> : <button className={view === 'cart' ? 'active' : ''} onClick={() => setView('cart')}><Icon name="bag" /><span>{t('السلة', 'Cart')}{count ? ` (${count})` : ''}</span></button>}<button className={view === 'profile' ? 'active' : ''} onClick={() => user ? setView('profile') : setLogin(true)}><Icon name="user" /><span>{!canShop ? t('الحساب', 'Account') : t('حسابي', 'Profile')}</span></button></nav></>}
+    ><Icon name="food" /><span>{t('مطاعمي', 'My restaurants')}</span></button> : <button className={view === 'browse' && searchOpen ? 'active' : ''} onClick={() => {
+      setSearchOpen(true); setCategory(''); setView('browse'); window.scrollTo(0, 0);
+    }}><Icon name="search" /><span>{t('بحث', 'Search')}</span></button>}{!canShop ? <button className={view === ordersView ? 'active' : ''} onClick={openRoleOrders}><Icon name="orders" /><span>{t('الطلبات', 'Orders')}</span></button> : <button className={view === 'cart' ? 'active' : ''} onClick={() => setView('cart')}><Icon name="bag" /><span>{t('السلة', 'Cart')}{count ? ` (${count})` : ''}</span></button>}<button className={view === 'profile' ? 'active' : ''} onClick={() => user ? setView('profile') : setLogin(true)}><Icon name="user" /><span>{!canShop ? t('الحساب', 'Account') : t('حسابي', 'Profile')}</span></button></nav></>}
     <footer><div className="brand">{t('كابيندا', 'Kapinda')} <span>♡</span></div><p>{t('طعم محلي، وناس من عندنا.', 'Local flavours. Familiar faces.')}</p><small>{t('القناطر الخيرية', 'Al Qanater El Khayria')}</small><p><a
       className="footer-facebook"
       href="https://web.facebook.com/profile.php?id=61595233080545"

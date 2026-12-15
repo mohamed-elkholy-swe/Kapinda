@@ -28,8 +28,17 @@ public record SaveRestaurantRequest(
   @NotNull @DecimalMin("-180") @DecimalMax("180") Double longitude,
   @Size(max = 2000) String mapsUrl,
   @Size(max = 1000) String descriptionAr,
-  @Size(max = 1000) String descriptionEn
+  @Size(max = 1000) String descriptionEn,
+  @Size(max = 50) java.util.List<@NotBlank String> additionalCategories
 ) {
+  public SaveRestaurantRequest(String nameAr, String nameEn, String category, String deliveryTime,
+      Integer minimumOrder, String description, String storeType, Integer priority, String photoUrl,
+      String openingTime, String closingTime, String addressAr, String addressEn, Double latitude,
+      Double longitude, String mapsUrl, String descriptionAr, String descriptionEn) {
+    this(nameAr, nameEn, category, deliveryTime, minimumOrder, description, storeType, priority, photoUrl,
+      openingTime, closingTime, addressAr, addressEn, latitude, longitude, mapsUrl, descriptionAr, descriptionEn, null);
+  }
+
   public SaveRestaurantRequest(String nameAr, String nameEn, String category, String deliveryTime,
       Integer minimumOrder, String description, String storeType, Integer priority, String photoUrl,
       String openingTime, String closingTime, String addressAr, String addressEn, Double latitude,

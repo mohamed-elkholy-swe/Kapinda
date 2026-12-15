@@ -1,0 +1,71 @@
+.managed-list-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem 1rem;
+  margin-block-end: 1rem;
+}
+
+.managed-list-search {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  flex: 1 1 16rem;
+  max-inline-size: 28rem;
+  min-inline-size: 0;
+  padding-inline: .75rem;
+  border: 1px solid var(--citrus-line);
+  border-radius: .75rem;
+  color: var(--citrus-muted);
+  background: var(--citrus-card);
+}
+
+.managed-list-search:hover { border-color: var(--citrus-muted); }
+.managed-list-search:focus-within {
+  border-color: var(--citrus-accent);
+  outline: 2px solid var(--citrus-accent);
+  outline-offset: 2px;
+}
+.managed-list-search svg { flex-shrink: 0; }
+.managed-list-search input[type="search"] {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: .5rem 0;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--citrus-ink);
+}
+.managed-list-search input::placeholder { color: var(--citrus-muted); opacity: 1; }
+
+.managed-restaurant.managed-list-card {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  gap: .75rem;
+  padding: clamp(.875rem, 2vw, 1.25rem);
+  background: var(--citrus-card);
+  color: var(--citrus-ink);
+  border-color: var(--citrus-line);
+}
+.managed-list-card-header { display: flex; align-items: center; gap: .75rem; }
+.managed-list-photo {
+  display: grid;
+  place-items: center;
+  flex: 0 0 4rem;
+  block-size: 4rem;
+  overflow: hidden;
+  border-radius: .75rem;
+  background: var(--citrus-tint);
+  font-size: 1.5rem;
+}
+.managed-list-photo img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.managed-list-identity { min-inline-size: 0; overflow-wrap: anywhere; }
+.managed-list-identity h3 { margin: 0 0 .2rem; }
+.managed-list-card .activation-control { margin: 0; }
+.managed-list-card .activation-action.activate-off { color: var(--citrus-error-ink); }
+.managed-list-meta, .managed-list-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; }
+.managed-list-minimum { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .375rem .75rem; }
+.managed-list-actions { margin-block-start: auto; padding-block-start: .75rem; border-block-start: 1px solid var(--citrus-line); }

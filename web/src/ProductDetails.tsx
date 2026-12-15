@@ -5,14 +5,15 @@ import type { Line, MenuItem, ProductOption, ProductSelection } from './types';
 import type { Translate } from './Orders';
 import { configuredProduct, activeOffer, effectivePrice, selectedOptionPrices, startingPrice, configurationKey, findConfiguredCartLine } from './productOptions';
 
-export default function ProductDetails({ item, fallback, money, t, onClose, onAdd, restaurantId, cartLines, onQuantity }: {
-  item: MenuItem; fallback: string; money: (amount: number) => string;
+export default function ProductDetails({ item, money, t, onClose, onAdd, restaurantId, cartLines, onQuantity }: {
+  item: MenuItem; money: (amount: number) => string;
   restaurantId: string; cartLines: Line[]; onQuantity: (key: string, delta: number) => void;
   t: Translate; onClose: () => void; onAdd?: (selections: ProductSelection[]) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [selections, setSelections] = useState<ProductSelection[]>(() => cartLines[0]?.selections || []);
   const [error, setError] = useState('');
+  const photoUrl = item.photoUrl?.trim();
   const key = configurationKey(restaurantId, item.id, selections);
   const matchingLine = findConfiguredCartLine(cartLines, restaurantId, item.id, selections);
   function change(value: ProductSelection) {
@@ -55,7 +56,7 @@ export default function ProductDetails({ item, fallback, money, t, onClose, onAd
     }}
   >
     <button type="button" className="product-details-close" aria-label={t('إغلاق', 'Close')} onClick={onClose} autoFocus>×</button>
-    <div className="product-details-photo"><RestaurantImage src={item.photoUrl} name={item.name} fallback={fallback} /></div>
+    {photoUrl && <div className="product-details-photo"><RestaurantImage src={photoUrl} name={item.name} /></div>}
     <div className="product-details-copy">
       {item.category && <span className="eyebrow">{item.category}</span>}
       <h2 id="product-details-title">{item.name}</h2>{item.description && <p>{item.description}</p>}
@@ -95,7 +96,7 @@ export default function ProductDetails({ item, fallback, money, t, onClose, onAd
         className="primary"
         onClick={() => {
           try {
-            configuredProduct(item, selections);
+            configuredProduct(item, selections, t);
             onAdd(selections);
             onClose()
           } catch (e) {

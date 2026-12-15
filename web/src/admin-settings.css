@@ -1,0 +1,209 @@
+.settings-layout, .settings-home-form {
+  display: grid;
+  gap: 20px;
+}
+
+.admin-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px;
+}
+
+.settings-layout > .admin-settings-grid {
+  align-items: stretch;
+}
+
+.settings-controls {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  align-items: stretch;
+}
+
+.panel.form.settings-card {
+  min-inline-size: 0;
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid var(--citrus-line, var(--border));
+  border-radius: 18px;
+  background: var(--citrus-card, var(--app-background));
+  gap: 16px;
+}
+
+.settings-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block-end: 14px;
+  border-block-end: 1px solid var(--citrus-line, var(--border));
+}
+
+.settings-card-heading h2 {
+  margin: 0;
+  font-size: clamp(17px, 2vw, 21px);
+  line-height: 1.35;
+}
+
+.settings-card-icon, .settings-category-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 12px;
+  color: var(--citrus-accent, #a9440a);
+  background: var(--citrus-tint, #fff1e6);
+}
+
+.settings-category-icon {
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: 9px;
+}
+
+.settings-card .muted {
+  margin: 0;
+  font-size: .875rem;
+  line-height: 1.5;
+}
+
+.settings-card label {
+  min-inline-size: 0;
+}
+
+.settings-card input:not([role="switch"]), .settings-card select, .settings-card textarea {
+  min-inline-size: 0;
+  inline-size: 100%;
+  border-radius: 10px;
+}
+
+.settings-card textarea {
+  min-block-size: 88px;
+  resize: vertical;
+}
+
+.settings-language-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.settings-card .settings-switch, .settings-switch > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-card .settings-switch {
+  justify-content: space-between;
+  min-block-size: 52px;
+  padding: 9px 11px;
+  border: 1px solid var(--citrus-line, var(--border));
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.settings-switch small {
+  display: block;
+  margin-block-start: 2px;
+  font-weight: 400;
+  color: var(--citrus-muted, var(--muted));
+}
+
+.settings-card .settings-switch input[role="switch"] {
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-items: center start;
+  inline-size: 44px;
+  block-size: 26px;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--citrus-muted, var(--muted));
+  border-radius: 99px;
+  color: var(--citrus-muted, var(--muted));
+  background: transparent;
+  cursor: pointer;
+}
+
+.settings-switch input::before {
+  content: '';
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.settings-card .settings-switch input:checked {
+  background: #a9440a;
+  border-color: #a9440a;
+  color: white;
+  justify-items: end;
+}
+
+.settings-alert-preview {
+  padding: 11px 13px;
+  border-inline-start: 3px solid var(--citrus-accent, #a9440a);
+  border-radius: 9px;
+  background: var(--citrus-tint, #fff1e6);
+  overflow-wrap: anywhere;
+}
+
+.settings-alert-preview > span {
+  color: var(--citrus-muted, var(--muted));
+  font-size: .75rem;
+  font-weight: 700;
+}
+
+.settings-alert-preview p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+
+.settings-alert-preview svg {
+  flex: none;
+  color: var(--citrus-accent, #a9440a);
+}
+
+.settings-card > .primary {
+  justify-self: end;
+  align-self: end;
+}
+
+.settings-save, .settings-offer-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.settings-save {
+  grid-column: 1 / -1;
+  margin-block-start: -8px;
+}
+
+.settings-card .settings-offer-editor {
+  min-inline-size: 0;
+  border-radius: 12px;
+}
+
+.settings-card {
+  container-type: inline-size;
+}
+
+@container (max-width: 340px) {
+  .settings-language-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .admin-settings-grid, .settings-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

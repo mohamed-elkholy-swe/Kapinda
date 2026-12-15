@@ -91,6 +91,14 @@ public class AdminRestaurantController {
     return restaurantService.updateMenuItem(restaurantId, itemId, request);
   }
 
+  @PutMapping("/{restaurantId}/menu/{itemId}/offer")
+  public MenuItem updateMenuOffer(@RequestAttribute AuthenticatedUser authenticatedUser,
+      @PathVariable String restaurantId, @PathVariable String itemId,
+      @Valid @RequestBody RestaurantService.MenuOfferUpdate request) {
+    accountService.requireRole(authenticatedUser, AccountRole.ADMIN);
+    return restaurantService.updateMenuOffer(restaurantId, itemId, request);
+  }
+
   @DeleteMapping("/{restaurantId}/menu/{itemId}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void deleteMenuItem(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String restaurantId, @PathVariable String itemId) {

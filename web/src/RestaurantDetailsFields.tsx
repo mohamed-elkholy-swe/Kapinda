@@ -12,6 +12,7 @@ export function readRestaurantDetails(form: HTMLFormElement) {
     nameAr: value('nameAr'),
     nameEn: value('nameEn'),
     category: value('category'),
+    additionalCategories: data.getAll('additionalCategories').map(String).filter(id => id !== value('category')),
     descriptionAr: value('descriptionAr'),
     descriptionEn: value('descriptionEn'),
     deliveryTime: value('deliveryTime'),
@@ -61,7 +62,7 @@ export default function RestaurantDetailsFields({ restaurant, t, allowCreateCate
         {[1, 2, 3, 4, 5].map(priority => <option key={priority} value={priority}>{priority}</option>)}
       </select><small>{t('الأولوية ١ تظهر أولاً في الترتيب المقترح.', 'Priority 1 appears first in Recommended sorting.')}</small></label>
     </div>}
-    <RestaurantCategoryField t={t} initialCategory={restaurant?.category} allowCreate={allowCreateCategory} />
+    <RestaurantCategoryField t={t} initialCategory={restaurant?.category} initialAdditionalCategories={restaurant?.additionalCategories} allowCreate={allowCreateCategory} />
     <div className="form-columns">
       <label>{t('وقت التوصيل المتوقع', 'Estimated delivery')}<input
         name="deliveryTime" required placeholder="25-35" defaultValue={restaurant?.deliveryTime ?? ''}

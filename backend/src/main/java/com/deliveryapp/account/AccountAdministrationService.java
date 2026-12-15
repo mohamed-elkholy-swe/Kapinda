@@ -4,8 +4,10 @@ import com.deliveryapp.restaurant.RestaurantRepository;
 import java.util.List;
 import java.util.Set;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AccountAdministrationService {
@@ -22,6 +24,14 @@ public class AccountAdministrationService {
     accounts.requireRole(actor, AccountRole.ADMIN);
     return repository.search(query == null ? "" : query.trim(), role, PageRequest.of(0, 50)).stream().map(AccountResponse::from).toList();
   }
+
+  @Transactional(readOnly = true)
+  public AccountResponse details(AuthenticatedUser actor, String uid) {
+    accounts.requireRole(actor, AccountRole.ADMIN);
+    return repository.findById(uid).map(AccountResponse::from)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+  }
+
   @Transactional
   public AccountResponse assign(AuthenticatedUser actor, String uid, AccountRole role, Set<String> restaurantIds) {
     AccountEntity administrator = accounts.requireRole(actor, AccountRole.ADMIN);

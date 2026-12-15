@@ -1,6 +1,8 @@
 package com.deliveryapp.order;
 
 import com.deliveryapp.account.*;
+import com.deliveryapp.config.HomeSettingsController.Offer;
+import com.deliveryapp.config.HomeSettingsService;
 import com.deliveryapp.restaurant.*;
 import com.deliveryapp.shared.ApiExceptionHandler;
 import java.time.*;
@@ -15,6 +17,53 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class CheckoutRequirementsTest {
+  @Test void checkoutAppliesStoreSelectedAndSingleItemOffersToTheCorrectLines() {
+    var repository = mock(OrderRepository.class);
+    var restaurants = mock(RestaurantService.class);
+    var home = mock(HomeSettingsService.class);
+    var routing = mock(DeliveryRouting.class);
+    var service = new OrderService(restaurants, repository, mock(AccountRepository.class),
+        mock(DeliveryAreaRepository.class), clock("2026-11-17T14:00:00Z"));
+    service.setDeliveryRouting(routing);
+    service.setHomeSettings(home);
+    var pin = new DeliveryRouting.Pin(30.19, 31.13);
+    var today = LocalDate.parse("2026-11-17");
+    var primary = new RestaurantEntity("r", "Kitchen", "food", "New", "30 min", 0, "restaurant");
+    var other = new RestaurantEntity("s", "Other", "food", "New", "30 min", 0, "restaurant");
+    var featured = new MenuItemEntity("i", "Featured", "", 100);
+    var regular = new MenuItemEntity("j", "Regular", "", 100);
+    var secondRegular = new MenuItemEntity("m", "Another regular", "", 100);
+    var individual = new MenuItemEntity("k", "Individual", "", 100);
+    individual.setPercentageOffer(40, today, today);
+    var excluded = new MenuItemEntity("l", "Excluded", "", 100);
+    excluded.setPercentageOffer(50, today.minusDays(2), today.minusDays(1));
+    when(restaurants.findEntityById("r")).thenReturn(primary);
+    when(restaurants.findEntityById("s")).thenReturn(other);
+    when(restaurants.findMenuItemEntity("r", "i")).thenReturn(featured);
+    when(restaurants.findMenuItemEntity("r", "j")).thenReturn(regular);
+    when(restaurants.findMenuItemEntity("r", "m")).thenReturn(secondRegular);
+    when(restaurants.findMenuItemEntity("r", "k")).thenReturn(individual);
+    when(restaurants.findMenuItemEntity("s", "l")).thenReturn(excluded);
+    var all = new Offer("Store", "Store", "", "", "r", "all", false, List.of(), 20);
+    var selected = new Offer("Selected", "Selected", "", "", "r", "selected", false, List.of("i", "k"), 30);
+    when(home.pricingOffers(today)).thenReturn(List.of(all, selected,
+        new Offer("Hidden", "Hidden", "", "", "s", "hidden", true, List.of(), 80)));
+    when(routing.quote(anyList(), eq(pin))).thenReturn(new DeliveryRouting.Quote(25, 3));
+    when(repository.save(any())).thenAnswer(call -> call.getArgument(0));
+
+    var items = List.of(
+        new CreateOrderItemRequest("r", "i", 2, List.of(), 70),
+        new CreateOrderItemRequest("r", "j", 1, List.of(), 80),
+        new CreateOrderItemRequest("r", "m", 1, List.of(), 80),
+        new CreateOrderItemRequest("r", "k", 1, List.of(), 60),
+        new CreateOrderItemRequest("s", "l", 1, List.of(), 100));
+    var order = service.create("buyer", new CreateOrderRequest("Ahmed", "01012345678", "Street 12, floor 2",
+        null, items, null, pin, 25, null, null, null, 0));
+    assertEquals(460, order.subtotal());
+    assertEquals(485, order.total());
+    verify(home).recordOrderUsage(Set.of(all, selected), today);
+  }
+
   @Test void pricesGeoapifyDistanceInMeters() throws Exception {
     var body = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
       {"features":[{"properties":{"distance":3000}}]}
@@ -37,6 +86,42 @@ class CheckoutRequirementsTest {
       assertEquals(422, error.getStatusCode().value());
       assertTrue(error.getReason().startsWith("We don't deliver to this location yet."));
     }
+  }
+
+  @Test void deliveryDiscountDoesNotReduceTheServiceFeeBase() {
+    var repository = mock(OrderRepository.class);
+    var restaurants = mock(RestaurantService.class);
+    var routing = mock(DeliveryRouting.class);
+    var discountCodes = mock(DiscountCodes.class);
+    var fees = mock(ServiceFees.class);
+    var service = new OrderService(restaurants, repository, mock(AccountRepository.class),
+      mock(DeliveryAreaRepository.class), clock("2026-11-17T14:00:00Z"));
+    service.setDeliveryRouting(routing);
+    service.setDiscountCodes(discountCodes);
+    service.setServiceFees(fees);
+
+    var restaurant = new RestaurantEntity("r", "Kitchen", "food", "New", "30 min", 0, "restaurant");
+    var item = new MenuItemEntity("i", "Meal", "", 100);
+    var pin = new DeliveryRouting.Pin(30.19, 31.13);
+    var items = List.of(new CreateOrderItemRequest("r", "i", 1));
+    var today = LocalDate.parse("2026-11-17");
+    when(restaurants.findEntityById("r")).thenReturn(restaurant);
+    when(restaurants.findMenuItemEntity("r", "i")).thenReturn(item);
+    when(routing.quote(List.of("r"), pin)).thenReturn(new DeliveryRouting.Quote(25, 3));
+    when(fees.settings()).thenReturn(new ServiceFees.Settings(ServiceFees.Mode.PERCENTAGE, 10));
+    when(repository.save(any())).thenAnswer(call -> call.getArgument(0));
+    when(discountCodes.redeem("DELIVERY", 25, 20, today)).thenReturn(20);
+
+    assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
+      service.create("buyer", new CreateOrderRequest("Ahmed", "01012345678", "Street 12, floor 2",
+        null, items, null, pin, 25, "DELIVERY", 20, null, 8)));
+    verifyNoInteractions(repository);
+
+    var deliveryDiscount = service.create("buyer", new CreateOrderRequest("Ahmed", "01012345678",
+      "Street 12, floor 2", null, items, null, pin, 25, "DELIVERY", 20, null, 10));
+    assertEquals(115, deliveryDiscount.total());
+    assertEquals(10, deliveryDiscount.serviceFee());
+    assertEquals(20, deliveryDiscount.deliveryDiscount());
   }
 
   @Test void checkoutCanPostADeliveryQuote() throws Exception {
@@ -89,7 +174,7 @@ class CheckoutRequirementsTest {
     assertTrue(pickupError.getReason().contains("Kitchen"));
   }
 
-  @Test void mapCheckoutUsesAuthoritativeFeeAndAllowsAnEmptyAddress() {
+  @Test void mapCheckoutUsesAuthoritativeFeeAndRequiresADetailedAddress() {
     var repository = mock(OrderRepository.class);
     var restaurants = mock(RestaurantService.class);
     var areas = mock(DeliveryAreaRepository.class);
@@ -107,48 +192,56 @@ class CheckoutRequirementsTest {
     var items = List.of(new CreateOrderItemRequest("r", "i", 1));
     when(routing.quote(List.of("r"), pin)).thenReturn(new DeliveryRouting.Quote(25, 3));
 
+    String address = "Street 12, floor 2";
+    assertEquals(CreateOrderRequest.ADDRESS_REQUIRED, assertThrows(IllegalArgumentException.class, () ->
+      service.create("buyer", new CreateOrderRequest("Ahmed", "01012345678", "  ", null, items, null, pin, 25))).getMessage());
+    verifyNoInteractions(repository, restaurants, areas, routing);
     assertThrows(org.springframework.web.server.ResponseStatusException.class, () ->
-      service.create("buyer", new CreateOrderRequest("Ahmed", "01012345678", null, null, items, null, pin, 20)));
+      service.create("buyer", new CreateOrderRequest("Ahmed", "01012345678", address, null, items, null, pin, 20)));
     verifyNoInteractions(repository, areas);
 
-    var order = service.create("buyer", new CreateOrderRequest("Ahmed", "01012345678", null, null, items, null, pin, 25));
-    assertEquals("", order.customerAddress());
+    var order = service.create("buyer", new CreateOrderRequest("Ahmed", "01012345678", "  " + address + "  ", null, items, null, pin, 25));
+    assertEquals(address, order.customerAddress());
     assertEquals(25, order.deliveryFee());
     assertEquals(75, order.total());
     assertTrue(order.notes().contains("https://www.openstreetmap.org/?mlat=30.190000&mlon=31.130000"));
 
     var codes = mock(DiscountCodeRepository.class);
     var today = java.time.LocalDate.parse("2026-11-17");
-    var code = new DiscountCode("SAVE", 60, 1, today, today, java.util.Set.of("r"));
+    var code = new DiscountCode("SAVE", 60, 1, today, today, DiscountCodes.Mode.FIXED);
     when(codes.findByCode("SAVE")).thenReturn(Optional.of(code));
-    service.setDiscountCodes(new DiscountCodes(codes, restaurants));
+    service.setDiscountCodes(new DiscountCodes(codes));
 
-    var incorrectDiscount = new CreateOrderRequest("Ahmed", "01012345678", null, null, items, null, pin, 25, "SAVE", 60);
+    var incorrectDiscount = new CreateOrderRequest("Ahmed", "01012345678", address, null, items, null, pin, 25, "SAVE", 60);
     assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.create("buyer", incorrectDiscount));
     assertEquals(0, code.used);
 
-    var discounted = new CreateOrderRequest("Ahmed", "01012345678", null, null, items, null, pin, 25, "save", 50);
-    assertEquals(25, service.create("buyer", discounted).total());
+    var discounted = new CreateOrderRequest("Ahmed", "01012345678", address, null, items, null, pin, 25, "save", 25);
+    assertEquals(50, service.create("buyer", discounted).total());
     assertEquals(1, code.used);
     assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> service.create("buyer", discounted));
     assertEquals(1, code.used);
   }
 
-  @Test void discountRequiresEligibleStoresAndAnActiveCairoDate() {
-    var starts = java.time.LocalDate.parse("2026-11-17");
+  @Test void percentageDiscountUsesOnlyDeliveryAndStopsAtEitherLimit() {
+    var starts = LocalDate.parse("2026-11-17");
     var ends = starts.plusDays(1);
-    var restricted = new DiscountCode("SAVE", 10, 2, starts, ends, java.util.Set.of("r"));
-    DiscountCodes.validate(restricted, List.of("r"), starts);
-    DiscountCodes.validate(restricted, List.of("r"), ends);
-    assertThrows(org.springframework.web.server.ResponseStatusException.class,
-      () -> DiscountCodes.validate(restricted, List.of("r", "other"), starts));
-    assertThrows(org.springframework.web.server.ResponseStatusException.class,
-      () -> DiscountCodes.validate(restricted, List.of("r"), starts.minusDays(1)));
-    assertThrows(org.springframework.web.server.ResponseStatusException.class,
-      () -> DiscountCodes.validate(restricted, List.of("r"), ends.plusDays(1)));
-    DiscountCodes.validate(new DiscountCode("ALL", 10, 1, starts, ends, java.util.Set.of()), List.of("r", "other"), starts);
-  }
+    var code = new DiscountCode("SAVE", 50, 2, starts, ends, DiscountCodes.Mode.PERCENTAGE);
+    var repository = mock(DiscountCodeRepository.class);
+    when(repository.findByCode("SAVE")).thenReturn(Optional.of(code));
+    var discounts = new DiscountCodes(repository);
 
+    assertThrows(org.springframework.web.server.ResponseStatusException.class,
+      () -> discounts.redeem("save", 25, 13, starts.minusDays(1)));
+    assertEquals(13, discounts.redeem("save", 25, 13, ends));
+    assertThrows(org.springframework.web.server.ResponseStatusException.class,
+      () -> discounts.redeem("save", 25, 13, ends.plusDays(1)));
+    assertEquals(1, code.used);
+    assertEquals(13, discounts.redeem("save", 25, 13, ends));
+    assertThrows(org.springframework.web.server.ResponseStatusException.class,
+      () -> discounts.redeem("save", 25, 13, ends));
+    assertEquals(2, code.used);
+  }
   private Clock clock(String value) {
     return Clock.fixed(Instant.parse(value), ZoneOffset.UTC);
   }
@@ -226,6 +319,53 @@ class CheckoutRequirementsTest {
         .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString(" / ")));
     }
     verifyNoInteractions(service);
+  }
+
+  @Test void apiRejectsInvalidCheckoutFieldsBeforeProcessingTheOrder() throws Exception {
+    var orders = mock(OrderService.class);
+    var buyer = new AuthenticatedUser("buyer", "buyer@example.com");
+    var mvc = MockMvcBuilders.standaloneSetup(new OrderController(orders, mock(AccountService.class)))
+      .setControllerAdvice(new ApiExceptionHandler()).build();
+    var json = new com.fasterxml.jackson.databind.ObjectMapper();
+    var valid = Map.<String, Object>of(
+      "customerName", "Ahmed", "customerPhone", "01012345678", "customerAddress", "Street 12, floor 2",
+      "destination", Map.of("latitude", 30.19, "longitude", 31.13), "expectedDeliveryFee", 25,
+      "items", List.of(Map.of("restaurantId", "r", "menuItemId", "i", "quantity", 1)));
+
+    for (String address : Arrays.asList(null, "", " \t\n ", "a".repeat(256))) {
+      var body = new HashMap<>(valid);
+      if (address == null) body.remove("customerAddress");
+      else body.put("customerAddress", address);
+      mvc.perform(post("/api/orders").requestAttr("authenticatedUser", buyer)
+          .contentType("application/json").content(json.writeValueAsString(body)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message").value(address == null || address.isBlank()
+          ? CreateOrderRequest.ADDRESS_REQUIRED : CreateOrderRequest.ADDRESS_TOO_LONG));
+    }
+
+    for (String field : List.of("customerPhone", "destination", "expectedDeliveryFee", "items")) {
+      var body = new HashMap<>(valid);
+      body.remove(field);
+      mvc.perform(post("/api/orders").requestAttr("authenticatedUser", buyer)
+          .contentType("application/json").content(json.writeValueAsString(body)))
+        .andExpect(status().isBadRequest());
+    }
+
+    for (var invalid : List.of(Map.entry("customerPhone", "+--(()--)+"),
+        Map.entry("destination", Map.of("latitude", 86, "longitude", 31.13)),
+        Map.entry("items", Collections.singletonList(null)))) {
+      var body = new HashMap<>(valid);
+      body.put(invalid.getKey(), invalid.getValue());
+      mvc.perform(post("/api/orders").requestAttr("authenticatedUser", buyer)
+          .contentType("application/json").content(json.writeValueAsString(body)))
+        .andExpect(status().isBadRequest());
+    }
+    verifyNoInteractions(orders);
+
+    mvc.perform(post("/api/orders").requestAttr("authenticatedUser", buyer)
+        .contentType("application/json").content(json.writeValueAsString(valid)))
+      .andExpect(status().isCreated());
+    verify(orders).create(eq(buyer.uid()), argThat(request -> request.customerAddress().equals("Street 12, floor 2")));
   }
 
   @Test void savedOrderNameTakesPriorityOverLaterProfileChanges() {

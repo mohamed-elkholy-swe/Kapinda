@@ -1,15 +1,15 @@
+import HomeOffers from './HomeOffers';
 import EditorButton from './EditorButton';
 import EditorForm from './EditorForm';
 import MenuItemFields, { readMenuItemFields } from './MenuItemFields';
 import ProductFormDialog from './ProductFormDialog';
 import RestaurantDetailsFields, { readRestaurantDetails } from './RestaurantDetailsFields';
 import useRestaurantCategories from './useRestaurantCategories';
-import { restaurantCategoryLabel } from './restaurantCategories';
+import ManagedRestaurantList from './ManagedRestaurantList';
 import ActivationControl from './ActivationControl';
 import BulkMenuEditor from './BulkMenuEditor';
 import DishCard from './DishCard';
 import { ManagedMenuCategories } from './MenuCategory';
-import RestaurantImage from './RestaurantImage';
 import useAutoRefresh from './useAutoRefresh';
 import useHistoryState from './useHistoryState';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -70,15 +70,16 @@ export default function RestaurantWorkspace({ t, money, onChanged, supervisor = 
     });
   }
   return <section className="page"><div className="section-heading"><div><span className="eyebrow">{t('مطبخك، بطريقتك', 'YOUR KITCHEN. YOUR WAY.')}</span><h1>{supervisor ? t('إدارة كل المطاعم', 'All restaurant operations') : t('إدارة مطاعمي', 'My restaurants')}</h1><p className="muted">{supervisor ? t('يمكنك إدارة بيانات ومنيو كل مطاعم المنصة.', 'Manage the details and menus of every restaurant on the platform.') : t('عدل بيانات ومنيو المطاعم المخصصة لحسابك.', 'Keep your assigned restaurants and menus up to date.')}</p></div></div>{error && <p className="alert" role="alert">{error}</p>}{notice && <p className="success-note" role="status">✓ {notice}</p>}
-    {!restaurant ? <div className="admin-restaurant-grid">{restaurants.map(r => <button
-      className="managed-restaurant workspace-restaurant"
-      key={r.id}
-      onClick={() => {
+    {!restaurant ? <ManagedRestaurantList
+      restaurants={restaurants} categories={restaurantCategories} t={t} money={money}
+      endpoint="/restaurant-workspace/restaurants" loaded={loaded} busy={busy}
+      onChanged={async () => { await load(); onChanged(); }}
+      renderActions={r => <button type="button" className="primary" onClick={() => {
         setSelected(r.id);
         setTab('info');
         setItem(null);
-      }}
-    ><div className="managed-art"><RestaurantImage src={r.details?.photoUrl} name={r.name} fallback={foodEmoji(r.category)} /></div><div className="managed-body"><h3>{r.name}</h3><span className="managed-category">{restaurantCategoryLabel(r.category, restaurantCategories, t)}</span><span className={`activation-status ${r.active === false ? 'is-inactive' : 'is-active'}`}>{r.active === false ? t('غير مفعل', 'Inactive') : t('مفعل', 'Active')}</span><p className="muted">{r.menu.length} {t('صنف بالمنيو', 'menu items')}</p><span className="card-footer">{t('إدارة المطعم', 'Manage restaurant')} ↗</span></div></button>)}</div> : <div className={`restaurant-workspace-editor${tab === 'info' ? ' restaurant-workspace-details' : ''}`}><div className="restaurant-workspace-toolbar"><button className="back-link" onClick={() => setSelected('')}>↗ {t('كل مطاعمي', 'All my restaurants')}</button><ActivationControl
+      }}>{t('إدارة المطعم', 'Manage restaurant')}</button>}
+    /> : <div className={`restaurant-workspace-editor${tab === 'info' ? ' restaurant-workspace-details' : ''}`}><div className="restaurant-workspace-toolbar"><button className="back-link" onClick={() => setSelected('')}>↗ {t('كل مطاعمي', 'All my restaurants')}</button><ActivationControl
       iconOnly
       active={restaurant.active}
       name={restaurant.name}
@@ -89,7 +90,9 @@ export default function RestaurantWorkspace({ t, money, onChanged, supervisor = 
         await load();
         onChanged();
       }}
-    /></div><div className="categories restaurant-workspace-tabs"><button className={tab === 'info' ? 'chosen' : ''} onClick={() => setTab('info')}>{t('بيانات المطعم', 'Restaurant details')}</button><button className={tab === 'menu' ? 'chosen' : ''} onClick={() => setTab('menu')}>{t('إدارة المنيو', 'Manage menu')}</button></div>{tab === 'info' ? <EditorForm t={t} error={error} className="panel form centered-restaurant-form" key={restaurant.id} onSubmit={saveInfo}>
+    /></div><div className="categories restaurant-workspace-tabs"><button className={tab === 'info' ? 'chosen' : ''} onClick={() => setTab('info')}>{t('بيانات المطعم', 'Restaurant details')}</button><button className={tab === 'menu' ? 'chosen' : ''} onClick={() => setTab('menu')}>{t('إدارة المنيو', 'Manage menu')}</button><button className={tab === 'offers' ? 'chosen' : ''} onClick={() => setTab('offers')}>{t('العروض', 'Offers')}</button></div>{tab === 'offers' ? <HomeOffers key={restaurant.id} t={t} restaurants={[restaurant]} restaurantId={restaurant.id}
+        onMenuOfferChange={(storeId, item) => setRestaurants(current => current.map(store => store.id === storeId
+          ? { ...store, menu: store.menu.map(row => row.id === item.id ? item : row) } : store))} /> : tab === 'info' ? <EditorForm t={t} error={error} className="panel form centered-restaurant-form" key={restaurant.id} onSubmit={saveInfo}>
       <RestaurantDetailsFields t={t} restaurant={restaurant} allowCreateCategory={supervisor} />
       <div className="form-actions"><EditorButton icon="save" type="submit" className="primary" disabled={busy} label={t('حفظ التعديلات', 'Save changes')} /></div>
     </EditorForm> : <div><BulkMenuEditor

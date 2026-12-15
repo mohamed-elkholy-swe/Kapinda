@@ -62,7 +62,7 @@ Checkout accepts an optional 1,000-character notes field. The API validates and 
 
 ## Release and verification
 
-Deploy/restart the backend before serving the new frontend. Hibernate's existing `ddl-auto=update` configuration adds `product_options` to menu items, `selected_options` to order items, `customer_notes` to orders, `restaurant_description` to restaurants, `account_favorites`, and `whatsapp_login_challenges`. Existing rows remain compatible; take the usual database backup before a production schema update. No live database was changed during local implementation/tests.
+Deploy the backend before serving the new frontend. The current Flyway baseline assumes existing databases already have the schema from the previous backend release, including product options, order notes, and account favorites. Follow the first deployment steps in [Database migrations](../README.md#database-migrations).
 
 Run `mvn test` in backend, and `npm test` plus `npm run build` in web. Review Google authentication with the real deployed Firebase authorized domain. Validate real SMS delivery and returning-account isolation after configuring a sender. Local UI verification uses fictional data, without submitting real orders or live OTPs.
 

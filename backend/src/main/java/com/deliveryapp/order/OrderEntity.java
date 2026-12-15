@@ -17,6 +17,18 @@ import java.util.List;
 @Entity
 @Table(name = "orders")
 public class OrderEntity {
+  @Column(name = "cancellation_reason", length = 500)
+  private String cancellationReason;
+
+  public String getCancellationReason() {
+    return cancellationReason;
+  }
+
+  void cancel(String reason) {
+    setStatus(OrderStatus.CANCELLED);
+    cancellationReason = reason == null || reason.isBlank() ? null : reason.strip();
+  }
+
   @Column(name = "discount_code", length = 32)
   private String discountCode;
 
@@ -160,6 +172,21 @@ public class OrderEntity {
     return total;
   }
 
+  @Column(name = "service_fee")
+  private int serviceFee;
+
+  @Column(name = "delivery_discount")
+  private int deliveryDiscount;
+
+  @Column(name = "delivered_at")
+  private Instant deliveredAt;
+
+  public int getServiceFee() { return serviceFee; }
+  public void setServiceFee(int serviceFee) { this.serviceFee = serviceFee; }
+  public int getDeliveryDiscount() { return deliveryDiscount; }
+  public void setDeliveryDiscount(int deliveryDiscount) { this.deliveryDiscount = deliveryDiscount; }
+  public Instant getDeliveredAt() { return deliveredAt; }
+
   public Instant getCreatedAt() {
     return createdAt;
   }
@@ -169,8 +196,14 @@ public class OrderEntity {
   }
 
   public void setStatus(OrderStatus status) {
+    setStatus(status, Instant.now());
+  }
+
+  public void setStatus(OrderStatus status, Instant changedAt) {
+    if (status != this.status) deliveredAt = status == OrderStatus.DELIVERED ? changedAt : null;
     items.forEach(item -> item.setRestaurantStatus(item.getRestaurantStatus()));
     this.status = status;
+    if (status != OrderStatus.CANCELLED) cancellationReason = null;
     if (java.util.Set.of(OrderStatus.PLACED, OrderStatus.ACCEPTED, OrderStatus.PREPARING, OrderStatus.READY).contains(status)) {
       items.forEach(item -> item.setRestaurantStatus(status));
     }

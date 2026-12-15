@@ -11,6 +11,11 @@ class ProductConfigurationTest {
     new ProductOption("instruction","تعليمات","Instruction","text",false,0,0,List.of()));
   @Test void serverPricesChoicesAndSnapshotsTheirLabelsAndText() {
     var priced=ProductConfiguration.price(OPTIONS,List.of(new ProductSelection("size",List.of("large"),null),new ProductSelection("extras",List.of("cheese","sauce"),null),new ProductSelection("instruction",null,"No onion")));
+    var saved = OrderOptions.decode(priced.storedOptions());
+    assertEquals("الحجم: كبير · إضافات: جبنة، صوص · تعليمات: No onion", saved.ar());
+    assertEquals("Size: Large · Extras: Cheese, Sauce · Instruction: No onion", saved.en());
+    assertEquals(priced.summary(), saved.summary());
+    assertEquals(priced.summary(), OrderOptions.decode(priced.summary()).summary());
     assertEquals(45,priced.extra());
     assertTrue(priced.summary().contains("Large"));
     assertTrue(priced.summary().contains("No onion"));

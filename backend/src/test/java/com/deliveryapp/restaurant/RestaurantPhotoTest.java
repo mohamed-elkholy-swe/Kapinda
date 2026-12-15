@@ -50,13 +50,11 @@ class RestaurantPhotoTest {
     var service = new RestaurantService(repository, mock(MenuItemRepository.class), mock(RestaurantCategoryService.class));
     var entity = new RestaurantEntity("r", "Kitchen", "food", "New", "30 min", 0, "restaurant");
     var details = new RestaurantDetails();
-    details.phone = "12345";
     details.photoUrl = "https://example.com/old.jpg";
     entity.setDetails(details);
     when(repository.findById("r")).thenReturn(Optional.of(entity));
     var result = service.update("r", RestaurantRequests.valid("food", "https://example.com/new.jpg", null));
     assertEquals("https://example.com/new.jpg", result.details().photoUrl);
-    assertEquals("12345", result.details().phone);
     try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
       var validator = factory.getValidator();
       assertFalse(validator.validate(RestaurantRequests.valid("food", "", null)).isEmpty());

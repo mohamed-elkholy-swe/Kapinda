@@ -1,13 +1,10 @@
 package com.deliveryapp.order;
 
-import com.deliveryapp.restaurant.RestaurantService;
 import jakarta.validation.constraints.*;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -16,25 +13,26 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class DiscountCodes {
+  enum Mode { FIXED, PERCENTAGE }
+
   record Create(@NotBlank @Size(max = 32) String code, @Min(1) int amount, @Min(1) int usageLimit,
-                @NotNull LocalDate startsOn, @NotNull LocalDate endsOn,
-                @NotNull @Size(max = 500) Set<@NotBlank String> storeIds) {}
-  record Check(@NotBlank @Size(max = 32) String code,
-               @NotEmpty @Size(max = 100) Set<@NotBlank String> storeIds) {}
-  record Preview(String code, int amount) {}
-  record Details(String code, int amount, int usageLimit, int used, LocalDate startsOn, LocalDate endsOn, Set<String> storeIds) {
+                @NotNull LocalDate startsOn, @NotNull LocalDate endsOn, @NotNull Mode mode) {}
+  record Check(@NotBlank @Size(max = 32) String code) {}
+  record Preview(String code, int amount, Mode mode) {}
+  record Details(String code, int amount, int usageLimit, int used, LocalDate startsOn, LocalDate endsOn, Mode mode) {
     static Details from(DiscountCode item) {
-      return new Details(item.code, item.amount, item.usageLimit, item.used, item.startsOn, item.endsOn, Set.copyOf(item.storeIds));
+      return new Details(item.code, item.amount, item.usageLimit, item.used, item.startsOn, item.endsOn, item.mode);
     }
   }
 
   private static final ZoneId CAIRO = ZoneId.of("Africa/Cairo");
   private final DiscountCodeRepository repository;
-  private final RestaurantService restaurants;
 
-  DiscountCodes(DiscountCodeRepository repository, RestaurantService restaurants) {
+  @jakarta.persistence.PersistenceContext
+  private jakarta.persistence.EntityManager entityManager;
+
+  DiscountCodes(DiscountCodeRepository repository) {
     this.repository = repository;
-    this.restaurants = restaurants;
   }
 
   @Transactional(readOnly = true)
@@ -51,55 +49,50 @@ class DiscountCodes {
     if (request.endsOn().isBefore(request.startsOn())) {
       throw new IllegalArgumentException("End date must be on or after the start date.");
     }
-    for (String storeId : request.storeIds()) restaurants.findEntityById(storeId);
+    if (request.mode() == Mode.PERCENTAGE && request.amount() > 100) {
+      throw new IllegalArgumentException("The delivery discount percentage must be between 1 and 100.");
+    }
     if (repository.existsById(code)) throw duplicate();
     try {
-      // Persist as a new entity so concurrent creates cannot replace an existing code.
-      return Details.from(insert(new DiscountCode(code, request.amount(), request.usageLimit(),
-        request.startsOn(), request.endsOn(), request.storeIds())));
+      var item = new DiscountCode(code, request.amount(), request.usageLimit(),
+        request.startsOn(), request.endsOn(), request.mode());
+      entityManager.persist(item);
+      entityManager.flush();
+      return Details.from(item);
     } catch (org.hibernate.exception.ConstraintViolationException exception) {
       throw duplicate();
     }
   }
 
-  @jakarta.persistence.PersistenceContext
-  private jakarta.persistence.EntityManager entityManager;
-
-  private DiscountCode insert(DiscountCode item) {
-    entityManager.persist(item);
-    entityManager.flush();
-    return item;
-  }
-
   @Transactional(readOnly = true)
   public Preview preview(Check request) {
     var item = repository.findById(normalize(request.code())).orElseThrow(DiscountCodes::invalid);
-    validate(item, request.storeIds(), LocalDate.now(CAIRO));
-    return new Preview(item.code, item.amount);
+    validate(item, LocalDate.now(CAIRO));
+    return new Preview(item.code, item.amount, item.mode);
   }
 
   @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
-  public Preview redeem(String code, Collection<String> stores, int subtotal, Integer expectedDiscount, LocalDate today) {
+  public int redeem(String code, int deliveryFee, Integer expectedDiscount, LocalDate today) {
     var item = repository.findByCode(normalize(code)).orElseThrow(DiscountCodes::invalid);
-    validate(item, stores, today);
-    int amount = Math.min(subtotal, item.amount);
+    validate(item, today);
+    int amount = item.mode == Mode.PERCENTAGE
+      ? (int) ((deliveryFee * (long) item.amount + 50) / 100)
+      : Math.min(deliveryFee, item.amount);
     if (amount <= 0 || expectedDiscount == null || expectedDiscount != amount) throw invalid();
     item.used++;
-    return new Preview(item.code, amount);
+    return amount;
   }
 
-  static void validate(DiscountCode item, Collection<String> stores, LocalDate date) {
-    if (item.used >= item.usageLimit || date.isBefore(item.startsOn) || date.isAfter(item.endsOn)
-        || stores.isEmpty() || (!item.storeIds.isEmpty() && !item.storeIds.containsAll(stores))) throw invalid();
+  static void validate(DiscountCode item, LocalDate date) {
+    if (item.used >= item.usageLimit || date.isBefore(item.startsOn) || date.isAfter(item.endsOn)) throw invalid();
   }
 
-  private static String normalize(String code) {
+  static String normalize(String code) {
     return code.strip().toUpperCase(Locale.ROOT);
   }
 
   private static ResponseStatusException invalid() {
-    return new ResponseStatusException(HttpStatus.CONFLICT,
-      "This discount code is invalid, unavailable, or does not cover every store in your basket.");
+    return new ResponseStatusException(HttpStatus.CONFLICT, "This discount code is invalid, expired, or has reached its usage limit.");
   }
 
   private static ResponseStatusException duplicate() {

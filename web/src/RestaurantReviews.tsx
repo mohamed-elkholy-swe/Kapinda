@@ -7,8 +7,8 @@ export default function RestaurantReviews({ restaurant, account, actorUid, t, on
   restaurant: Restaurant; account: Account | null; actorUid?: string; t: Translate; onBack: () => void; onLogin: () => void; onRated: () => Promise<void>;
 }) {
   const [revision, setRevision] = useState(0);
-  return <section className="page compact-restaurant reviews-page"><button className="back-link" onClick={onBack}>← {t('الرجوع للمطعم', 'Back to restaurant')}</button><h1>{t('التقييمات وآراء العملاء', 'Ratings & reviews')}</h1><p>{restaurant.name}</p><span className="compact-rating-badge">★ {restaurant.ratingCount ? `${restaurant.rating} / 5 · ${restaurant.ratingCount} ${t('تقييم', 'ratings')}` : t('لا توجد تقييمات بعد', 'No ratings yet')}</span><section className="compact-feedback"><RestaurantFeedback key={`${restaurant.id}:${revision}`} restaurantId={restaurant.id} t={t} /><details className="compact-write-feedback"><summary>{t('اكتب رأيك', 'Write a review')}</summary><RestaurantRating
-    key={`${restaurant.id}:${actorUid || 'guest'}`}
+  return <section className="page compact-restaurant reviews-page"><button className="back-link" onClick={onBack}>← {t('الرجوع للمطعم', 'Back to restaurant')}</button><h1>{t('التقييمات وآراء العملاء', 'Ratings & reviews')}</h1><p>{restaurant.name}</p><span className="compact-rating-badge">★ {restaurant.ratingCount ? `${restaurant.rating} / 5 · ${restaurant.ratingCount} ${t('تقييم', 'ratings')}` : t('لا توجد تقييمات بعد', 'No ratings yet')}</span><section className="compact-feedback"><RestaurantFeedback key={`${restaurant.id}:${revision}`} restaurantId={restaurant.id} t={t} /><details className="compact-write-feedback"><summary>{t('تقييمك', 'Your review')}</summary><RestaurantRating
+    key={`${restaurant.id}:${actorUid || 'guest'}:${account?.uid}:${account?.role}`}
     restaurant={restaurant}
     account={account}
     t={t}

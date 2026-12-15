@@ -1,0 +1,82 @@
+.user-access > .categories,
+.user-details > .categories,
+.user-details .user-history > .categories {
+  margin-block-end: 1rem;
+}
+
+.user-access .person-row {
+  color: var(--citrus-ink);
+  background: var(--citrus-card);
+}
+
+.user-access .person-row:hover {
+  background: var(--citrus-tint);
+  border-color: var(--citrus-line);
+}
+
+.user-access .person-row strong,
+.user-access .user-details h2 {
+  color: var(--citrus-ink);
+  overflow-wrap: anywhere;
+}
+
+.user-details {
+  min-inline-size: 0;
+}
+
+.user-details .user-history {
+  margin-block-start: 0;
+}
+
+.user-access[hidden] { display: none; }
+.user-access .user-directory { max-height: none; }
+.user-detail-screen { display: grid; gap: 16px; }
+.user-detail-screen > .categories { margin-block-end: 0; }
+.user-detail-back { display: inline-flex; width: fit-content; align-items: center; gap: 8px; }
+.user-detail-back svg, [dir="rtl"] .user-forward-icon { transform: rotate(180deg); }
+[dir="rtl"] .user-detail-back svg { transform: none; }
+
+.user-profile-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.user-profile-summary h1 { margin: 0; font-size: clamp(1.3rem, 3vw, 2rem); overflow-wrap: anywhere; }
+.user-profile-summary .person-initial { background: var(--citrus-tint); color: var(--citrus-accent); }
+.user-profile-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-block-start: 6px;
+  color: var(--citrus-muted);
+  overflow-wrap: anywhere;
+}
+.ranking-user-link { padding: 0; text-align: start; }
+
+.user-order-count {
+  margin-block: .75rem;
+  color: var(--citrus-ink);
+}
+
+.customer-rankings table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.customer-rankings th,
+.customer-rankings td {
+  padding: .7rem .5rem;
+  border-bottom: 1px solid var(--citrus-line);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.customer-rankings td small {
+  display: block;
+}
+
+.customer-rankings .button-row {
+  margin-block-start: 1rem;
+}

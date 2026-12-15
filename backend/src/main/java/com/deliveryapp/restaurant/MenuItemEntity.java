@@ -9,6 +9,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "menu_items")
 public class MenuItemEntity {
   @jakarta.persistence.Convert(converter = ProductOptionsConverter.class)
@@ -58,6 +59,13 @@ public class MenuItemEntity {
   private Integer offerPrice;
   private Integer offerPercent;
 
+  @Column(name = "offer_announcement_pending", nullable = false)
+  private boolean offerAnnouncementPending;
+
+  public void setOfferAnnouncementPending(boolean pending) {
+    offerAnnouncementPending = pending;
+  }
+
   public String getNameAr() { return nameAr; }
   public String getNameEn() { return nameEn; }
   public Integer getOfferPercent() { return offerPercent; }
@@ -72,10 +80,18 @@ public class MenuItemEntity {
   }
 
   public int configuredPrice(java.time.LocalDate date, int extra, Integer sizePrice) {
+    return configuredPrice(date, extra, sizePrice, 0);
+  }
+
+  public int configuredPrice(java.time.LocalDate date, int extra, Integer sizePrice, int campaignPercent) {
     int full = Math.addExact(sizePrice == null ? price : sizePrice, extra);
-    if (offerPercent != null && offerIsActive(date))
-      return (int) Math.max(1, (full * (100L - offerPercent) + 50) / 100);
-    return Math.max(1, full - (price - effectivePrice(date)));
+    int itemPrice = offerPercent != null && offerIsActive(date)
+        ? percentPrice(full, offerPercent) : Math.max(1, full - (price - effectivePrice(date)));
+    return isActive() && campaignPercent > 0 ? Math.min(itemPrice, percentPrice(full, campaignPercent)) : itemPrice;
+  }
+
+  private static int percentPrice(int full, int discount) {
+    return (int) Math.max(1, (full * (100L - discount) + 50) / 100);
   }
 
   private boolean offerIsActive(java.time.LocalDate date) {

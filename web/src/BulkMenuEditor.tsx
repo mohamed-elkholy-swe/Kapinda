@@ -33,7 +33,7 @@ export default function BulkMenuEditor({ t, endpoint, onChanged, restaurant }: {
     nameEn: t('الاسم بالإنجليزي', 'English name'),
     price: t('السعر بالجنيه', 'Price (EGP)'),
     category: t('القسم', 'Menu category'),
-    photoUrl: t('رابط الصورة', 'Photo URL'),
+    photoUrl: t('رابط الصورة (اختياري)', 'Photo URL (optional)'),
   };
 
   function update(index: number, key: keyof Row, value: string) {
@@ -45,12 +45,12 @@ export default function BulkMenuEditor({ t, endpoint, onChanged, restaurant }: {
     const lines = paste.split(/\r?\n/).filter(line => line.trim());
     if (!lines.length) return;
     const cells = lines.map(line => line.split('\t').map(value => value.trim()));
-    const invalid = cells.findIndex(row => row.length !== columns.length);
+    const invalid = cells.findIndex(row => row.length !== columns.length && row.length !== columns.length - 1);
     if (invalid >= 0) {
-      setFeedback({ text: t('كل صف لازم يحتوي على خمسة أعمدة بالترتيب الموضح.', 'Each row must have five columns in the displayed order.'), error: true });
+      setFeedback({ text: t('ألصق الأعمدة الأربعة المطلوبة بالترتيب المعروض. رابط الصورة في العمود الخامس اختياري.', 'Paste the four required columns in the displayed order. The fifth photo URL column is optional.'), error: true });
       return;
     }
-    const imported = cells.map(([nameAr, nameEn, price, category, photoUrl]) => ({
+    const imported = cells.map(([nameAr, nameEn, price, category, photoUrl = '']) => ({
       nameAr, nameEn, price, category: resolveMenuCategory(category, restaurant) ?? category, photoUrl,
     }));
     setRows(current => [...current.filter(row => Object.values(row).some(value => value.trim())), ...imported]);
@@ -74,14 +74,14 @@ export default function BulkMenuEditor({ t, endpoint, onChanged, restaurant }: {
             ? t('أدخل سعرًا صحيحًا موجبًا.', 'Enter a positive whole-number price.')
             : !category
               ? t('اختر قسم منيو موجود أو أنشئه أولًا.', 'Choose an existing menu category or create it first.')
-              : !validPhotoUrl(photoUrl) || photoUrl.length > 2000
+              : photoUrl && (!validPhotoUrl(photoUrl) || photoUrl.length > 2000)
                 ? t('أدخل رابط صورة HTTPS صحيحًا.', 'Enter a valid HTTPS photo URL.')
                 : '';
       if (error) {
         setFeedback({ text: t('الصف ', 'Row ') + (index + 1) + ' — ' + error, error: true });
         return;
       }
-      items.push({ nameAr, nameEn, price, category, photoUrl });
+      items.push({ nameAr, nameEn, price, category, photoUrl: photoUrl || null });
     }
     setBusy(true);
     setFeedback(undefined);
@@ -115,7 +115,7 @@ export default function BulkMenuEditor({ t, endpoint, onChanged, restaurant }: {
         <EditorButton icon="clipboard" label={t('إضافة للمعاينة', 'Add to preview')} onClick={importPaste} disabled={!paste.trim()} />
       </div>
       <div className="bulk-menu-scroll"><table>
-        <thead><tr>{columns.map(key => <th key={key} scope="col">{labels[key]} *</th>)}<th scope="col">{t('حذف', 'Remove')}</th></tr></thead>
+        <thead><tr>{columns.map(key => <th key={key} scope="col">{labels[key]}{key !== 'photoUrl' && ' *'}</th>)}<th scope="col">{t('حذف', 'Remove')}</th></tr></thead>
         <tbody>{rows.map((row, index) => <tr key={index}>{columns.map(key => {
           const label = labels[key] + ' ' + (index + 1);
           return <td key={key}>{key === 'category' ? <select required aria-label={label}
@@ -125,7 +125,7 @@ export default function BulkMenuEditor({ t, endpoint, onChanged, restaurant }: {
             {row.category && !resolveMenuCategory(row.category, restaurant) &&
               <option value={row.category} disabled>{t('قسم غير موجود', 'Unknown category')} — {row.category}</option>}
             {categories.map(category => <option key={category.id} value={category.id}>{t(category.nameAr, category.nameEn || category.nameAr)}</option>)}
-          </select> : <input required aria-label={label}
+          </select> : <input required={key !== 'photoUrl'} aria-label={label}
             dir={key === 'nameAr' ? 'rtl' : 'ltr'}
             type={key === 'photoUrl' ? 'url' : 'text'}
             inputMode={key === 'price' ? 'numeric' : undefined}

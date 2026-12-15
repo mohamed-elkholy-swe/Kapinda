@@ -1,7 +1,7 @@
 package com.deliveryapp.config;
 import com.deliveryapp.account.*;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.web.bind.annotation.*;
 @RestController
@@ -14,7 +14,7 @@ public class SupportSettingsController {
     this.accounts = accounts;
     this.defaultPhone = defaultPhone;
   }
-  public record Settings(@NotNull @Pattern(regexp = "^$|[+0-9 ()-]{10,20}") String supportPhone) {}
+  public record Settings(@NotBlank @Pattern(regexp = "[+0-9 ()-]{10,20}") String supportPhone) {}
   @GetMapping("/api/settings")
   public Settings settings() {
     return new Settings(repository.findById(1L).map(SupportSettingsEntity::getPhone).orElse(defaultPhone));

@@ -2,8 +2,6 @@ package com.deliveryapp.order;
 
 import jakarta.persistence.*;
 import java.time.LocalDate;
-import java.util.HashSet;
-import java.util.Set;
 
 @Entity
 @Table(name = "discount_codes")
@@ -13,6 +11,9 @@ class DiscountCode {
   String code;
   @Column(nullable = false)
   int amount;
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 10)
+  DiscountCodes.Mode mode;
   @Column(nullable = false)
   int usageLimit;
   @Column(nullable = false)
@@ -21,19 +22,15 @@ class DiscountCode {
   LocalDate startsOn;
   @Column(nullable = false)
   LocalDate endsOn;
-  @ElementCollection
-  @CollectionTable(name = "discount_code_stores", joinColumns = @JoinColumn(name = "code"))
-  @Column(name = "restaurant_id", nullable = false)
-  Set<String> storeIds = new HashSet<>();
 
   protected DiscountCode() {}
 
-  DiscountCode(String code, int amount, int usageLimit, LocalDate startsOn, LocalDate endsOn, Set<String> storeIds) {
+  DiscountCode(String code, int amount, int usageLimit, LocalDate startsOn, LocalDate endsOn, DiscountCodes.Mode mode) {
     this.code = code;
     this.amount = amount;
     this.usageLimit = usageLimit;
     this.startsOn = startsOn;
     this.endsOn = endsOn;
-    this.storeIds.addAll(storeIds);
+    this.mode = mode;
   }
 }

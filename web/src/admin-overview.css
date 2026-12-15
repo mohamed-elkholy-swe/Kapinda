@@ -1,0 +1,22 @@
+.admin-overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.admin-overview > * { min-inline-size: 0; }
+.overview-range, .overview-statuses { display: flex; flex-wrap: wrap; gap: .75rem; }
+.overview-range label { display: grid; gap: .35rem; }
+.overview-totals { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); margin: 0; }
+.overview-totals article { display: grid; gap: .45rem; align-content: start; transition: transform .18s ease; }
+.overview-totals article:hover { transform: translateY(-2px); }
+.overview-section h2 { margin-block: 0 .8rem; }
+.overview-chart-pages { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.overview-status-count { padding: .4rem .65rem; border: 1px solid var(--citrus-line); border-radius: .6rem; }
+.overview-status-count strong { margin-inline-start: .4rem; }
+.overview-chart { inline-size: 100%; overflow-x: auto; margin-block-start: .75rem; }
+.overview-chart svg { display: block; inline-size: 100%; min-inline-size: 37rem; height: auto; }
+.overview-chart text { fill: currentColor; font-size: 12px; }
+.overview-gridline { stroke: currentColor; opacity: .18; }
+.overview-axis { fill: none; stroke: currentColor; }
+.overview-bar { fill: #e96a14; }
+.overview-bar:hover { fill: #b84500; }
+.admin-sidebar nav button > span:first-child { display: grid; place-items: center; flex: 0 0 1.5rem; }
+.staff-admin-entry { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-block: 1rem; border-inline-start: 4px solid #e96a14; }
+.staff-admin-entry strong, .staff-admin-entry button { display: inline-flex; align-items: center; gap: .55rem; }
+@media (prefers-reduced-motion: reduce) { .overview-totals article { transition: none; } }

@@ -4,6 +4,8 @@ import com.deliveryapp.restaurant.GoogleMapsLocation;
 import com.deliveryapp.restaurant.RestaurantService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import java.io.IOException;
@@ -24,7 +26,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 class DeliveryRouting {
   private static final int MAX_DELIVERY_METERS = 7000;
-  record Pin(Double latitude, Double longitude) {
+  record Pin(@NotNull @DecimalMin("-85") @DecimalMax("85") Double latitude,
+             @NotNull @DecimalMin("-180") @DecimalMax("180") Double longitude) {
     boolean valid() {
       return latitude != null && longitude != null
         && Double.isFinite(latitude) && Math.abs(latitude) <= 85

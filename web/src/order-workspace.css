@@ -66,6 +66,26 @@
 .workspace-order-detail .total-row > :last-child { flex-shrink: 0; }
 .workspace-note { white-space: pre-wrap; }
 .workspace-detail-action { display: grid; margin-block-start: 8px; }
+.workspace-detail-action:has(.order-cancellation-dialog) { gap: 8px; }
+.order-cancellation-dialog {
+  box-sizing: border-box;
+  width: min(420px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 24px;
+  border: 1px solid var(--citrus-line);
+  border-radius: 18px;
+  color: var(--citrus-ink);
+  background: var(--citrus-card);
+  overflow: auto;
+}
+.order-cancellation-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.order-cancellation-dialog form, .order-cancellation-dialog label { display: grid; gap: 10px; }
+.order-cancellation-dialog form { gap: 16px; }
+.order-cancellation-dialog h3, .order-cancellation-dialog p { margin: 0; }
+.order-cancellation-dialog textarea { width: 100%; min-height: 84px; resize: vertical; }
+.order-cancellation-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.order-cancellation-actions button { min-height: 44px; }
+.order-cancellation-actions .order-cancellation-confirm { background: #a5232a; color: #fff; border-color: #a5232a; }
 
 .workspace-customer {
   display: grid;

@@ -1,7 +1,12 @@
 package com.deliveryapp.restaurant;
 
 import com.deliveryapp.account.*;
+import com.deliveryapp.order.OrderRepository;
+import com.deliveryapp.order.OrderStatus;
 import jakarta.validation.constraints.*;
+import java.time.Instant;
+import java.util.List;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,27 +17,32 @@ public class RestaurantRatingService {
       this(stars, null);
     }
   }
-  public record RatingResponse(Integer myRating, String feedback) {}
+  public record RatingResponse(Integer myRating, String feedback, boolean canRate) {}
   private final RestaurantRatingRepository ratings;
   private final RestaurantRepository restaurants;
   private final AccountService accounts;
+  private final OrderRepository orders;
 
-  public RestaurantRatingService(RestaurantRatingRepository ratings, RestaurantRepository restaurants, AccountService accounts) {
+  public RestaurantRatingService(RestaurantRatingRepository ratings, RestaurantRepository restaurants, AccountService accounts,
+      OrderRepository orders) {
     this.ratings = ratings;
     this.restaurants = restaurants;
     this.accounts = accounts;
+    this.orders = orders;
   }
 
-  public record PublicFeedback(int stars, String feedback, java.time.Instant updatedAt) {}
-  public record FeedbackPage(java.util.List<PublicFeedback> items, boolean hasMore) {}
+  public record PublicFeedback(int stars, String feedback, Instant updatedAt, String customerName) {}
+  public record FeedbackPage(List<PublicFeedback> items, boolean hasMore) {}
 
   @Transactional(readOnly = true)
   public FeedbackPage publicFeedback(String id, int page) {
     var restaurant = restaurants.findById(id).orElseThrow(() -> new RestaurantNotFoundException(id));
     if (!restaurant.isActive()) throw new RestaurantNotFoundException(id);
     if (page < 0) throw new IllegalArgumentException("Page must be zero or greater");
-    var results = ratings.publicFeedback(id, org.springframework.data.domain.PageRequest.of(page, 10));
-    return new FeedbackPage(results.stream().map(r -> new PublicFeedback(r.getStars(), r.getFeedback(), r.getUpdatedAt())).toList(), results.hasNext());
+    var results = ratings.publicFeedback(id, PageRequest.of(page, 10));
+    return new FeedbackPage(results.stream()
+      .map(r -> new PublicFeedback(r.getStars(), r.getFeedback(), r.getUpdatedAt(), r.getCustomerName()))
+      .toList(), results.hasNext());
   }
 
   private void requireCustomer(AuthenticatedUser user) {
@@ -41,13 +51,18 @@ public class RestaurantRatingService {
     }
   }
 
+  private boolean hasOrder(String customerUid, String restaurantId) {
+    return orders.existsByCustomerUidAndStatusNotAndItems_RestaurantId(customerUid, OrderStatus.CANCELLED, restaurantId);
+  }
+
   @Transactional(readOnly = true)
   public RatingResponse mine(AuthenticatedUser user, String id) {
     requireCustomer(user);
     var restaurant = restaurants.findById(id).orElseThrow(() -> new RestaurantNotFoundException(id));
     if (!restaurant.isActive()) throw new RestaurantNotFoundException(id);
     var rating = ratings.findByRestaurantIdAndCustomerUid(id, user.uid());
-    return new RatingResponse(rating.map(RestaurantRatingEntity::getStars).orElse(null), rating.map(RestaurantRatingEntity::getFeedback).orElse(""));
+    return new RatingResponse(rating.map(RestaurantRatingEntity::getStars).orElse(null),
+      rating.map(RestaurantRatingEntity::getFeedback).orElse(""), hasOrder(user.uid(), id));
   }
 
   @Transactional
@@ -63,12 +78,15 @@ public class RestaurantRatingService {
     // Serialize submissions per restaurant so counts and averages cannot drift.
     var restaurant = restaurants.findForRating(id).orElseThrow(() -> new RestaurantNotFoundException(id));
     if (!restaurant.isActive()) throw new RestaurantNotFoundException(id);
+    if (!hasOrder(user.uid(), id)) {
+      throw new SecurityException("You can rate this store after placing an order from it. / يمكنك تقييم هذا المتجر بعد الطلب منه.");
+    }
     var rating = ratings.findByRestaurantIdAndCustomerUid(id, user.uid())
       .orElseGet(() -> new RestaurantRatingEntity(restaurant, user.uid(), stars));
     rating.setStars(stars);
     if (feedback != null) rating.setFeedback(feedback.trim());
     ratings.saveAndFlush(rating);
     restaurant.updateCustomerRating(ratings.averageForRestaurant(id), ratings.countByRestaurantId(id));
-    return new RatingResponse(stars, rating.getFeedback());
+    return new RatingResponse(stars, rating.getFeedback(), true);
   }
 }

@@ -23,7 +23,7 @@ export default function ProductOptionsEditor({ initial = [], basePrice, t }: { i
     });
   });
   const update = (index: number, value: Partial<ProductOption>) => setOptions(rows => rows.map((row, i) => i === index ? { ...row, ...value } : row));
-  return <section className="product-options-editor"><h3>{t('اختيارات المنتج', 'Product options')}</h3><p className="muted">{t('مثال: الحجم اختيار واحد، الإضافات اختيارات متعددة، أو تعليمات نصية.', 'For example: one size, multiple extras, or a text instruction.')}</p>
+  return <section className="product-options-editor"><h3>{t('اختيارات المنتج', 'Product options')}</h3><p className="muted">{t('سعر الاختيار الواحد يحل محل السعر الأساسي. أسعار الاختيارات المتعددة تضاف إلى سعر الصنف.', 'A single choice replaces the base price. Multiple choices add their prices to the item price.')}</p>
     <input ref={field} type="hidden" name="productOptions" value={JSON.stringify(options)} />
     {options.map((option, index) => <fieldset className="option-editor-group" key={option.id}><legend>{t('اختيار', 'Option')} {index + 1}</legend>
       <div className="form-columns"><label>{t('الاسم بالعربي', 'Arabic name')}<input value={option.nameAr} required maxLength={100} onChange={e => update(index, { nameAr: e.target.value })} /></label><label>{t('الاسم بالإنجليزي', 'English name')}<input value={option.nameEn} required maxLength={100} onChange={e => update(index, { nameEn: e.target.value })} /></label></div>
@@ -43,9 +43,9 @@ export default function ProductOptionsEditor({ initial = [], basePrice, t }: { i
             })),
           });
         }}
-      ><option value="size" disabled={options.some((other, i) => i !== index && other.type === 'size')}>{t('اختيار واحد (سعر الصنف)', 'Select one (item price)')}</option>
+      ><option value="size" disabled={options.some((other, i) => i !== index && other.type === 'size')}>{t('اختيار واحد (السعر الكامل)', 'Select one (full item price)')}</option>
         {option.type === 'single' && <option value="single" disabled>{t('إضافة قديمة (اختيار واحد)', 'Legacy single extra')}</option>}
-        <option value="multiple">{t('اختيارات متعددة (مثل الإضافات)', 'Checkboxes (extra charges)')}</option><option value="text">{t('نص يكتبه العميل', 'Customer text')}</option></select></label>
+        <option value="multiple">{t('اختيارات متعددة (أسعار إضافية)', 'Select multiple (add-on prices)')}</option><option value="text">{t('نص يكتبه العميل', 'Customer text')}</option></select></label>
       <label className="option-checkbox"><input type="checkbox" checked={option.required} onChange={e => update(index, { required: e.target.checked })} />{t('مطلوب', 'Required')}</label>
       {option.type === 'multiple' && <div className="form-columns"><label>{t('أقل عدد', 'Minimum selections')}<input
         type="number"
@@ -72,7 +72,7 @@ export default function ProductOptionsEditor({ initial = [], basePrice, t }: { i
         maxLength={100}
         required
         onChange={e => update(index, { choices: option.choices.map((v, i) => i === c ? { ...v, nameEn: e.target.value } : v) })}
-      /></label><label>{option.type === 'size' ? t('السعر الكامل للحجم (ج.م)', 'Item price (EGP)') : t('السعر الإضافي (ج.م)', 'Extra price (EGP)')}<input
+      /></label><label>{option.type === 'size' ? t('السعر الكامل للصنف (ج.م)', 'Full item price (EGP)') : t('السعر الإضافي (ج.م)', 'Add-on price (EGP)')}<input
         type="number"
         min={option.type === 'size' ? 1 : 0}
         max={100000}

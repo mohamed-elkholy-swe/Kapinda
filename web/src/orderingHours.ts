@@ -7,6 +7,12 @@ export function localizeOrderingMessage(message: string, t: (ar: string, en: str
     if (ar) return t(ar, en);
   }
   const pairs = [
+    ['أدخل العنوان بالتفصيل.', 'Enter your detailed address.'],
+    ['العنوان يجب ألا يزيد عن ٢٥٥ حرفًا.', 'Enter an address of at most 255 characters.'],
+    ['أدخل رقم الهاتف.', 'Enter your phone number.'],
+    ['أدخل رقم هاتف صحيح.', 'Enter a valid phone number.'],
+    ['حدد موقع التوصيل على الخريطة.', 'Choose your delivery location on the map.'],
+    ['اختر نقطة توصيل صحيحة.', 'Choose a valid delivery pin.'],
     ['لسه ما بنوصلش للموقع ده. اختار موقع توصيل تاني.', "We don't deliver to this location yet. Choose a different delivery location."],
     [orderingNoticeAr, orderingNoticeEn],
     ['لم يتم إعداد حساب رسوم التوصيل بعد.', 'Delivery pricing has not been set up yet.'],

@@ -21,59 +21,13 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-public class DeliveryAreaController implements org.springframework.boot.CommandLineRunner {
-  @org.springframework.beans.factory.annotation.Value("${app.initial-data.enabled:false}")
-  private boolean initialDataEnabled;
+public class DeliveryAreaController {
   private final DeliveryAreaRepository areas;
   private final AccountService accounts;
 
   public DeliveryAreaController(DeliveryAreaRepository areas, AccountService accounts) {
     this.areas = areas;
     this.accounts = accounts;
-  }
-  public record Area(String name, int fee) {}
-
-  private static final List<Area> AREAS = List.of(
-    new Area("ش١٤", 10),
-    new Area("الميدان", 10),
-    new Area("سور النادي", 10),
-    new Area("التقسيم", 10),
-    new Area("المهندسين", 10),
-    new Area("سوق الثلاثاء", 10),
-    new Area("عزبه مسلم", 15),
-    new Area("الابوة", 10),
-    new Area("صدفه", 10),
-    new Area("عزبه احمد فوزي", 10),
-    new Area("ارض بني", 10),
-    new Area("ارض أبو جمعة", 10),
-    new Area("الباسوسيه", 10),
-    new Area("ألجزيره", 30),
-    new Area("الشرفة", 30),
-    new Area("كفر عليم", 40),
-    new Area("المنيره", 40),
-    new Area("منصور عامر", 40),
-    new Area("عزبه آياتي", 20),
-    new Area("الحادثة", 30),
-    new Area("ابو الغيط", 40),
-    new Area("باسوس", 70),
-    new Area("قليوب", 60),
-    new Area("شلقان", 30),
-    new Area("بهادة", 30),
-    new Area("البرادعه", 40),
-    new Area("سندبيس", 50),
-    new Area("اجهور", 50),
-    new Area("الأهالي", 30),
-    new Area("ضروه", 50)
-  );
-
-  @Override
-  @Transactional
-  public void run(String... args) {
-    if (!initialDataEnabled) return;
-    for (int index = 0; index < AREAS.size(); index++) {
-      Area area = AREAS.get(index);
-      areas.seed(index + 1, area.name(), area.fee());
-    }
   }
 
   @GetMapping("/api/delivery-areas")

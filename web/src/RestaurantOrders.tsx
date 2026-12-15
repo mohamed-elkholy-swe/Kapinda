@@ -3,8 +3,9 @@ import { api } from './api';
 import useAutoRefresh from './useAutoRefresh';
 import { StatusBadge, type Translate } from './Orders';
 import OrderWorkspace from './OrderWorkspace';
+import OrderCancellation from './OrderCancellation';
 import type { Order } from './types';
-export default function RestaurantOrders({ t, money }: { t: Translate; money: (n: number) => string }) {
+export default function RestaurantOrders({ t, money, canCancel }: { t: Translate; money: (n: number) => string; canCancel: boolean }) {
   const [orders, setOrders] = useState<(Order & { restaurantCanUpdate?: boolean })[]>([]), [error, setError] = useState(''), [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const nextStatus = { PLACED: 'ACCEPTED', ACCEPTED: 'PREPARING', PREPARING: 'READY' } as const;
@@ -38,6 +39,7 @@ export default function RestaurantOrders({ t, money }: { t: Translate; money: (n
     money={money}
     restaurant
     action={order => {
+      if (order.status === 'CANCELLED') return null;
       const canUpdate = orders.find(o => o.id === order.id)?.restaurantCanUpdate;
       const kitchens = [...new Map(order.items.map(item => [item.restaurantId, item])).values()];
       return <div className="restaurant-actions">{kitchens.map(item => {
@@ -48,7 +50,12 @@ export default function RestaurantOrders({ t, money }: { t: Translate; money: (n
           disabled={saving}
           onClick={() => void update(order.id, nextStatus[stage as keyof typeof nextStatus], item.restaurantId!)}
         >{stage === 'PLACED' ? t('قبول الطلب', 'Accept order') : stage === 'ACCEPTED' ? t('بدء التحضير', 'Start preparing') : t('جاهز للاستلام', 'Mark ready')}</button> : <small className="muted">{t('للعرض فقط — اكتمل دور المطعم.', 'Kitchen complete · view only')}</small>}</div>;
-      })}</div>;
+      })}
+        {canCancel && ['PLACED', 'ACCEPTED', 'PREPARING', 'READY'].includes(order.status) &&
+          <OrderCancellation key={order.id} orderId={order.id} t={t}
+            endpoint={`/restaurant-workspace/orders/${order.id}/cancel`} disabled={saving}
+            onCancelled={() => void load()} />}
+      </div>;
     }}
   />}</section>;
 }

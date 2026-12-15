@@ -24,7 +24,8 @@ public class AdminUserHistoryController {
   private static final ZoneId HISTORY_ZONE = ZoneId.of("Africa/Cairo");
   public record OrderSummary(String id, OrderStatus status, Instant createdAt, List<String> restaurants) {}
 
-  public record HistoryPage(List<OrderSummary> orders, boolean hasNext) {}
+  public record HistoryPage(List<OrderSummary> orders, boolean hasNext, long totalOrders) {}
+  public record RankingPage(List<AccountRepository.CustomerRanking> customers, boolean hasNext) {}
 
   private final AccountService accounts;
   private final AccountRepository users;
@@ -36,30 +37,37 @@ public class AdminUserHistoryController {
     this.orders = orders;
   }
 
+  @GetMapping("/api/admin/users/customer-rankings")
+  @Transactional(readOnly = true)
+  public RankingPage rankings(@RequestAttribute AuthenticatedUser authenticatedUser,
+    @RequestParam(defaultValue = "false") boolean ascending, @RequestParam(defaultValue = "0") int page) {
+    accounts.requireRole(authenticatedUser, AccountRole.ADMIN);
+    var customers = users.rankCustomers(ascending, paging(page));
+    return new RankingPage(customers.getContent(), customers.hasNext());
+  }
+
   @GetMapping("/api/admin/users/{uid}/history")
   @Transactional(readOnly = true)
   public HistoryPage history(@RequestAttribute AuthenticatedUser authenticatedUser, @PathVariable String uid,
     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+    @RequestParam(defaultValue = "false") boolean allTime,
     @RequestParam(defaultValue = "0") int page) {
     accounts.requireRole(authenticatedUser, AccountRole.ADMIN);
     var user = users.findById(uid).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     var restaurantIds = user.getRestaurantIds();
     LocalDate defaultDay = date == null ? LocalDate.now(HISTORY_ZONE) : date;
-    LocalDate firstDay = startDate == null ? defaultDay : startDate;
-    LocalDate lastDay = endDate == null ? defaultDay : endDate;
+    LocalDate firstDay = allTime ? LocalDate.of(1, 1, 1) : startDate == null ? defaultDay : startDate;
+    LocalDate lastDay = allTime ? LocalDate.of(9999, 12, 31) : endDate == null ? defaultDay : endDate;
     if (lastDay.isBefore(firstDay)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "End date must be on or after the start date");
     }
     Instant start = firstDay.atStartOfDay(HISTORY_ZONE).toInstant();
     Instant end = lastDay.plusDays(1).atStartOfDay(HISTORY_ZONE).toInstant();
-    if (page < 0 || page > Integer.MAX_VALUE / PAGE_SIZE) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid history page");
-    }
-    var paging = PageRequest.of(page, PAGE_SIZE);
+    var paging = paging(page);
     if (user.getRole() == AccountRole.RESTAURANT && restaurantIds.isEmpty()) {
-      return new HistoryPage(List.of(), false);
+      return new HistoryPage(List.of(), false, 0);
     }
     var recent = switch (user.getRole()) {
       case DELIVERY -> orders.findByDeliveryPersonUidAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDescIdDesc(uid, start, end, paging);
@@ -70,6 +78,13 @@ public class AdminUserHistoryController {
       order.getItems().stream()
         .filter(item -> user.getRole() != AccountRole.RESTAURANT || restaurantIds.contains(item.getRestaurantId()))
         .map(OrderItemEntity::getRestaurantName).distinct().toList()
-    )).toList(), recent.hasNext());
+    )).toList(), recent.hasNext(), recent.getTotalElements());
+  }
+
+  private PageRequest paging(int page) {
+    if (page < 0 || page > Integer.MAX_VALUE / PAGE_SIZE) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page");
+    }
+    return PageRequest.of(page, PAGE_SIZE);
   }
 }

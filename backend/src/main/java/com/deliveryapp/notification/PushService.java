@@ -50,7 +50,10 @@ public class PushService {
     for(var device:devices.findByUid(uid)) {
       var job=new PushJob(notice.getId(),device,NotificationEntity.BROADCAST_ORDER_ID,notice.getStatus());
       job.broadcastTitle=notice.getTitleAr()+" | "+notice.getTitleEn();
-      job.broadcastBody=notice.getMessageAr()+" | "+notice.getMessageEn();
+        job.broadcastBody = java.util.stream.Stream.of(notice.getMessageAr(), notice.getMessageEn())
+            .filter(message -> message != null && !message.isBlank())
+            .collect(java.util.stream.Collectors.joining(" | "));
+      job.offerRestaurantId = notice.getOfferRestaurantId();
       jobs.save(job);
     }
   }
@@ -71,7 +74,11 @@ public class PushService {
         continue;
       }
       try {
-        if(broadcast) sender.sendBroadcast(device.token,job.id,job.broadcastTitle,job.broadcastBody);
+        if(broadcast && job.offerRestaurantId != null)
+          sender.sendBroadcast(device.token, job.id, job.broadcastTitle, job.broadcastBody, job.offerRestaurantId);
+        else if(broadcast) sender.sendBroadcast(device.token,job.id,job.broadcastTitle,job.broadcastBody);
+        else if (account.getRole() == AccountRole.CUSTOMER)
+          sender.sendOrderStatus(device.token, job.id, OrderStatusCopy.forStatus(order.getStatus()));
         else sender.send(device.token,job.id);
         jobs.delete(job);
       } catch(FirebasePushSender.SendFailure e) {

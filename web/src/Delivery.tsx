@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { type Translate } from './Orders';
 import OrderWorkspace from './OrderWorkspace';
+import OrderCancellation from './OrderCancellation';
 import type { Order } from './types';
 type Task = { assignedToMe: boolean; assignedToOther: boolean; canClaim: boolean; canUpdate: boolean; order: Order };
-export default function Delivery({ t, money, supervisor = false, profileComplete, initialOrderId, onOrderOpened, onCompleteProfile }: {
-  t: Translate; money: (n: number) => string; supervisor?: boolean; profileComplete: boolean;
+export default function Delivery({ t, money, supervisor = false, canCancel, profileComplete, initialOrderId, onOrderOpened, onCompleteProfile }: {
+  t: Translate; money: (n: number) => string; supervisor?: boolean; canCancel: boolean; profileComplete: boolean;
   initialOrderId: string; onOrderOpened: () => void; onCompleteProfile: (id: string) => void;
 }) {
   const [tasks, setTasks] = useState<Task[]>([]), [tab, setTab] = useHistoryState<string>('deliveries', 'all');
@@ -35,6 +36,7 @@ export default function Delivery({ t, money, supervisor = false, profileComplete
     initialOrderId={initialOrderId}
     onInitialOrderHandled={onOrderOpened}
     orders={visible.map(task => task.order)}
+    navigate={order => tasks.some(task => task.order.id === order.id && task.assignedToMe && task.canUpdate)}
     t={t}
     money={money}
     action={order => {
@@ -49,7 +51,8 @@ export default function Delivery({ t, money, supervisor = false, profileComplete
           setTab('mine');
         })}
       >{t('استلام الطلب', 'Take order')}</button>;
-      if (task?.canUpdate && ['READY', 'OUT_FOR_DELIVERY'].includes(order.status)) return <button
+      if (task?.canUpdate && ['READY', 'OUT_FOR_DELIVERY'].includes(order.status)) return <>
+        <button
         className="primary"
         disabled={busy}
         onClick={() => void run(async () => {
@@ -57,7 +60,14 @@ export default function Delivery({ t, money, supervisor = false, profileComplete
           await load();
           if (order.status === 'OUT_FOR_DELIVERY' && tab === 'mine') setTab('history');
         })}
-      >{order.status === 'READY' ? t('خرجت للتوصيل', 'Confirm pickup') : t('تم التوصيل', 'Mark delivered')}</button>;
+      >{order.status === 'READY' ? t('خرجت للتوصيل', 'Confirm pickup') : t('تم التوصيل', 'Mark delivered')}</button>
+        {canCancel && <OrderCancellation key={order.id} orderId={order.id} t={t}
+          endpoint={`/delivery/orders/${order.id}/cancel`} disabled={busy}
+          onCancelled={() => void run(async () => {
+            if (tab === 'mine') setTab('history');
+            await load();
+          })} />}
+      </>;
       return <small className="muted">{['PLACED', 'ACCEPTED', 'PREPARING'].includes(order.status) ? t('في انتظار المطعم', 'Waiting for restaurant') : t('للعرض فقط', 'View only')}</small>;
     }}
   /></section>;

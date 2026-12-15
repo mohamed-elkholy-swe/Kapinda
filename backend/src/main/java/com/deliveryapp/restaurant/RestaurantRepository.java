@@ -8,7 +8,7 @@ public interface RestaurantRepository extends JpaRepository<RestaurantEntity, St
   @org.springframework.data.jpa.repository.Query("""
     select new com.deliveryapp.restaurant.RestaurantSummary(
       r.id, r.name, r.category, r.rating, r.deliveryTime, r.minimumOrder, r.art,
-      r.ratingCount, r.details.photoUrl, r.details.orderingTermsVerified, r.details.description, r.active, r.details.storeType, r.details.priority, r.details.openingTime, r.details.closingTime, r.details.nameAr, r.details.nameEn, r.details.descriptionAr, r.details.descriptionEn)
+      r.ratingCount, r.details.photoUrl, r.details.orderingTermsVerified, r.details.description, r.active, r.details.storeType, r.details.priority, r.details.openingTime, r.details.closingTime, r.details.nameAr, r.details.nameEn, r.details.descriptionAr, r.details.descriptionEn, r.additionalCategories)
     from RestaurantEntity r
     where (:search = '' or locate(:search, lower(r.name)) > 0
         or locate(:search, lower(r.details.nameAr)) > 0
@@ -28,6 +28,4 @@ public interface RestaurantRepository extends JpaRepository<RestaurantEntity, St
   @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
   @org.springframework.data.jpa.repository.Query("select r from RestaurantEntity r where r.id = :id")
   Optional<RestaurantEntity> findForUpdate(@org.springframework.data.repository.query.Param("id") String id);
-  Optional<RestaurantEntity> findByOwnerUid(String ownerUid);
-  List<RestaurantEntity> findAllByApprovalStatus(RestaurantApprovalStatus status);
 }

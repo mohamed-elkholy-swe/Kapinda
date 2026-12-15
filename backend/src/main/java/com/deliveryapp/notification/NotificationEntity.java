@@ -14,6 +14,11 @@ public class NotificationEntity {
   @Column(length=120) private String titleEn;
   @Column(length=500) private String messageAr;
   @Column(length=500) private String messageEn;
+  @Column(length=100) private String offerRestaurantId;
+
+  public String getOfferRestaurantId() { return offerRestaurantId; }
+  void setOfferRestaurantId(String restaurantId) { offerRestaurantId = restaurantId; }
+
   // Broadcasts have no order; zero preserves the existing non-null order column.
   public static final long BROADCAST_ORDER_ID = 0L;
   public static NotificationEntity broadcast(String uid, String campaign, String kind, String titleAr, String titleEn, String messageAr, String messageEn) {

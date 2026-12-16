@@ -38,6 +38,14 @@ public class HomeSettingsService {
     var saved=repository.findById(1L);
     return saved.isPresent()?mapper.readValue(saved.get().getContent(),HomeSettingsController.Settings.class):HomeSettingsController.DEFAULT;
   }
+  public boolean ordersPaused() {
+    try {
+      return Boolean.FALSE.equals(get().ordersEnabled());
+    } catch (JsonProcessingException exception) {
+      throw new java.io.UncheckedIOException("Could not load ordering settings", exception);
+    }
+  }
+
   public void save(HomeSettingsController.Settings settings) throws JsonProcessingException {
     for (var offer : settings.offers()) {
       if (offer.restaurantId() != null && !restaurants.existsById(offer.restaurantId()))
@@ -180,7 +188,7 @@ public class HomeSettingsService {
     } else if ("ALERT".equals(kind)) {
       if(messageAr.length()>300 || messageEn.length()>300)
         throw new IllegalArgumentException("Alert messages must be at most 300 characters");
-      next=new HomeSettingsController.Settings(messageAr,messageEn,current.offers(),current.groceriesComingSoon(),current.pharmacyComingSoon(),true,current.restaurantsComingSoon());
+      next=new HomeSettingsController.Settings(messageAr,messageEn,current.offers(),current.groceriesComingSoon(),current.pharmacyComingSoon(),true,current.restaurantsComingSoon(),current.ordersEnabled());
     }
     if(!next.equals(current)) save(next);
     return next;

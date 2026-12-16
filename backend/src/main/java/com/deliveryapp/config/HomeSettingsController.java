@@ -48,9 +48,9 @@ public class HomeSettingsController {
   public record Settings(@NotNull @Size(max=300) String announcementAr, @NotNull @Size(max=300) String announcementEn,
                          @NotNull @Size(max=100) List<@NotNull @Valid Offer> offers,
                          boolean groceriesComingSoon, boolean pharmacyComingSoon,
-                         Boolean announcementVisible, boolean restaurantsComingSoon) {
+                         Boolean announcementVisible, boolean restaurantsComingSoon, Boolean ordersEnabled) {
     public Settings(String ar, String en, List<Offer> offers, boolean groceriesSoon, boolean pharmacySoon) {
-      this(ar, en, offers, groceriesSoon, pharmacySoon, null, false);
+      this(ar, en, offers, groceriesSoon, pharmacySoon, null, false, null);
     }
 
     public boolean showsAnnouncement() {
@@ -59,13 +59,17 @@ public class HomeSettingsController {
 
     Settings withOffers(List<Offer> nextOffers) {
       return new Settings(announcementAr, announcementEn, nextOffers, groceriesComingSoon,
-          pharmacyComingSoon, announcementVisible, restaurantsComingSoon);
+          pharmacyComingSoon, announcementVisible, restaurantsComingSoon, ordersEnabled);
     }
   }
 
   public record Display(@NotNull @Size(max=300) String announcementAr, @NotNull @Size(max=300) String announcementEn,
                         boolean announcementVisible, boolean restaurantsComingSoon,
-                        boolean groceriesComingSoon, boolean pharmacyComingSoon) {}
+                        boolean groceriesComingSoon, boolean pharmacyComingSoon, Boolean ordersEnabled) {
+    public Display(String ar, String en, boolean visible, boolean restaurantsSoon, boolean groceriesSoon, boolean pharmacySoon) {
+      this(ar, en, visible, restaurantsSoon, groceriesSoon, pharmacySoon, null);
+    }
+  }
 
   public record Offers(@NotNull @Size(max=100) List<@NotNull @Valid Offer> offers,
                        @NotNull @Size(max=100) List<@NotNull Offer> previousOffers,
@@ -92,7 +96,7 @@ public class HomeSettingsController {
     var current = home.getForUpdate();
     return update(current, new Settings(display.announcementAr(), display.announcementEn(),
         current.offers(), display.groceriesComingSoon(), display.pharmacyComingSoon(),
-        display.announcementVisible(), display.restaurantsComingSoon()));
+        display.announcementVisible(), display.restaurantsComingSoon(), display.ordersEnabled()));
   }
 
   @PutMapping("/api/admin/home-offers")
@@ -120,9 +124,7 @@ public class HomeSettingsController {
     }
     return restaurantId == null ? next : next.withOffers(home.offersFor(next, restaurantId));
   }
-  static final Settings DEFAULT = new Settings(
-      "نستقبل الطلبات يومياً من ٤ مساءً حتى ٤ صباحاً بتوقيت القاهرة",
-      "We accept orders daily from 4 PM to 4 AM Cairo time", List.of(), true, true);
+  static final Settings DEFAULT = new Settings("", "", List.of(), true, true);
 
   @GetMapping("/api/home-settings")
   public Settings get() throws com.fasterxml.jackson.core.JsonProcessingException {
@@ -142,6 +144,11 @@ public class HomeSettingsController {
     if (ar != en) throw new IllegalArgumentException("Provide both announcement languages or leave both empty");
     if (Boolean.TRUE.equals(settings.announcementVisible()) && ar)
       throw new IllegalArgumentException("Enter the alert in both languages before showing it");
+    if (settings.ordersEnabled() == null && previous.ordersEnabled() != null) {
+      settings = new Settings(settings.announcementAr(), settings.announcementEn(), settings.offers(),
+          settings.groceriesComingSoon(), settings.pharmacyComingSoon(), settings.announcementVisible(),
+          settings.restaurantsComingSoon(), previous.ordersEnabled());
+    }
     home.save(settings);
     if (settings.showsAnnouncement() && (!previous.showsAnnouncement() || !previous.announcementAr().strip().equals(settings.announcementAr().strip()) || !previous.announcementEn().strip().equals(settings.announcementEn().strip()))) {
       notifications.broadcast("ANNOUNCEMENT","تنبيه كابيندا","Kapinda announcement",settings.announcementAr().strip(),settings.announcementEn().strip());

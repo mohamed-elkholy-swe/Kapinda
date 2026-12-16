@@ -10,8 +10,8 @@ export type Offer = {
   restaurantId?: string | null; id?: string | null; hidden?: boolean; itemIds?: string[]; discountPercent?: number | null;
   startDate?: string | null; endDate?: string | null; maxOrders?: number | null;
 };
-export type HomeSettings = { announcementAr: string; announcementEn: string; offers: Offer[]; announcementVisible?: boolean | null; restaurantsComingSoon?: boolean; groceriesComingSoon: boolean; pharmacyComingSoon: boolean };
-export const defaultHomeSettings: HomeSettings = { announcementAr: 'نستقبل الطلبات يومياً من ٤ مساءً حتى ٤ صباحاً بتوقيت القاهرة', announcementEn: 'We accept orders daily from 4 PM to 4 AM Cairo time', offers: [], groceriesComingSoon: true, pharmacyComingSoon: true };
+export type HomeSettings = { announcementAr: string; announcementEn: string; offers: Offer[]; announcementVisible?: boolean | null; restaurantsComingSoon?: boolean; groceriesComingSoon: boolean; pharmacyComingSoon: boolean; ordersEnabled?: boolean | null };
+export const defaultHomeSettings: HomeSettings = { announcementAr: '', announcementEn: '', offers: [], groceriesComingSoon: true, pharmacyComingSoon: true };
 
 export default function HomeSettingsEditor({ t }: { t: Translate }) {
   const [data, setData] = useState<HomeSettings>();
@@ -21,7 +21,7 @@ export default function HomeSettingsEditor({ t }: { t: Translate }) {
   const [notice, setNotice] = useState('');
 
   function receive(settings: HomeSettings) {
-    const next = { ...settings, announcementVisible: settings.announcementVisible ??
+    const next = { ...settings, ordersEnabled: settings.ordersEnabled !== false, announcementVisible: settings.announcementVisible ??
       Boolean(settings.announcementAr.trim() && settings.announcementEn.trim()) };
     setData(next);
     setPublished(next);
@@ -45,7 +45,7 @@ export default function HomeSettingsEditor({ t }: { t: Translate }) {
     event.preventDefault();
     if (!data || !published || busy) return;
     const { announcementAr, announcementEn, announcementVisible, restaurantsComingSoon,
-      groceriesComingSoon, pharmacyComingSoon } = data;
+      groceriesComingSoon, pharmacyComingSoon, ordersEnabled } = data;
     const changed = announcementAr.trim() !== published.announcementAr.trim() ||
       announcementEn.trim() !== published.announcementEn.trim();
     if (announcementVisible && (changed || !published.announcementVisible) && !window.confirm(t('نشر التنبيه وإرسال إشعار للعملاء؟',
@@ -56,7 +56,7 @@ export default function HomeSettingsEditor({ t }: { t: Translate }) {
     try {
       receive(await api<HomeSettings>('/admin/home-display', { method: 'PUT', body: JSON.stringify({
         announcementAr, announcementEn, announcementVisible, restaurantsComingSoon,
-        groceriesComingSoon, pharmacyComingSoon,
+        groceriesComingSoon, pharmacyComingSoon, ordersEnabled,
       }) }, true));
       setNotice(t('تم حفظ إعدادات الصفحة الرئيسية', 'Home settings saved'));
     } catch (e) {
@@ -102,6 +102,16 @@ export default function HomeSettingsEditor({ t }: { t: Translate }) {
             <input type="checkbox" role="switch" aria-label={name} checked={!data[key]}
               onChange={e => setData({ ...data, [key]: !e.target.checked })} />
           </label>)}
+        </section>
+        <section className="panel form settings-card">
+          <SettingsCardHeading icon="orders" title={t('استقبال الطلبات', 'Ordering')} />
+          <label className="settings-switch">
+            <span>{t('قبول طلبات جديدة', 'Accept new orders')}</span>
+            <input type="checkbox" role="switch" checked={data.ordersEnabled !== false}
+              onChange={e => setData({ ...data, ordersEnabled: e.target.checked })} />
+          </label>
+          <p className="muted">{t('عند إيقاف الطلبات وحفظ الإعدادات، سيظهر للعملاء تنبيه يطلب منهم الاتصال بالدعم.',
+            'When you turn off ordering and save, customers will see a notice asking them to call support.')}</p>
         </section>
         <div className="settings-save"><button className="primary" disabled={JSON.stringify(data) === JSON.stringify(published)}>{t('حفظ إعدادات الصفحة الرئيسية', 'Save home settings')}</button></div>
       </fieldset>}

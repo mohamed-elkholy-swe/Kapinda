@@ -119,7 +119,7 @@ class HomeSettingsTest {
     var controller = new HomeSettingsController(new HomeSettingsService(repo,mapper,mock(com.deliveryapp.restaurant.RestaurantRepository.class)), accounts, mock(com.deliveryapp.notification.NotificationService.class));
     when(repo.findById(1L)).thenReturn(Optional.empty());
     assertTrue(controller.get().groceriesComingSoon());
-    assertFalse(controller.get().announcementEn().isBlank());
+    assertFalse(controller.get().showsAnnouncement());
     var offer = new HomeSettingsController.Offer("عرض", "Deal", "وصف", "Description");
     var settings = new HomeSettingsController.Settings("", "", List.of(offer), false, true);
     assertEquals(settings, controller.save(user, settings));
@@ -142,16 +142,18 @@ class HomeSettingsTest {
     when(repo.findById(1L)).thenReturn(Optional.of(new HomeSettingsEntity(mapper.writeValueAsString(current))));
     var user = new AuthenticatedUser("admin", "");
 
-    var hidden = controller.saveDisplay(user, new HomeSettingsController.Display("AR", "Existing alert", false, true, false, false));
+    var hidden = controller.saveDisplay(user, new HomeSettingsController.Display("AR", "Existing alert", false, true, false, false, false));
 
     assertEquals(List.of(offer), hidden.offers());
     assertEquals("Existing alert", hidden.announcementEn());
     assertFalse(hidden.showsAnnouncement());
     assertTrue(hidden.restaurantsComingSoon());
+    assertEquals(Boolean.FALSE, hidden.ordersEnabled());
     verifyNoInteractions(notices);
 
     when(repo.findById(1L)).thenReturn(Optional.of(new HomeSettingsEntity(mapper.writeValueAsString(hidden))));
-    controller.saveDisplay(user, new HomeSettingsController.Display("AR", "Existing alert", true, true, false, false));
+    var republished = controller.saveDisplay(user, new HomeSettingsController.Display("AR", "Existing alert", true, true, false, false));
+    assertEquals(Boolean.FALSE, republished.ordersEnabled());
     verify(notices).broadcast(eq("ANNOUNCEMENT"), anyString(), anyString(), eq("AR"), eq("Existing alert"));
   }
 

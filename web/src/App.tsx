@@ -5,7 +5,8 @@ import PhoneLogin from './PhoneLogin';
 import { asciiDigits } from './phoneLoginUtils';
 import { configuredProduct, configurationKey, repriceCartLine, withCampaignPrice } from './productOptions';
 import type { HomeSettings, Offer } from './HomeSettings';
-import { orderingIsOpen, orderingNoticeAr, orderingNoticeEn, localizeOrderingMessage } from './orderingHours';
+import { orderingNoticeEn, localizeOrderingMessage } from './orderingHours';
+import OrderingNotice from './OrderingNotice';
 import { authErrorMessage } from './authErrors';
 import HomeBrowse from './HomeBrowse';
 import SavedLocations, { useSavedLocations, type LocationChoice } from './SavedLocations';
@@ -92,6 +93,7 @@ export default function App() {
   });
   const restaurantIdsKey = JSON.stringify([...new Set(cartLines.map(line => line.restaurantId))]);
   const [priceAttempt, refreshPrices] = useState(0);
+  const [ordersPaused, setOrdersPaused] = useState(false);
   const [pricing, setPricing] = useState<{ key: string; error?: boolean }>();
   const pricesReady = pricing?.key === restaurantIdsKey && !pricing.error;
   const pricesFailed = pricing?.key === restaurantIdsKey && pricing.error;
@@ -108,6 +110,7 @@ export default function App() {
       if (!active) return;
       setOffers(settings.offers);
       if (view === 'cart') {
+        setOrdersPaused(settings.ordersEnabled === false);
         setRestaurantCache(cache => ({ ...cache, ...Object.fromEntries(menus.map(menu => [menu.id, menu])) }));
         setPricing({ key: restaurantIdsKey });
       }
@@ -470,11 +473,7 @@ export default function App() {
       showCheckoutFeedback();
       return;
     }
-    if (!orderingIsOpen()) {
-      setCheckoutSubmitError(t(orderingNoticeAr, orderingNoticeEn));
-      showCheckoutFeedback();
-      return;
-    }
+    if (ordersPaused) return;
     if (deliveryFee === undefined || !serviceFeeSettings) {
       showCheckoutFeedback();
       return;
@@ -498,6 +497,11 @@ export default function App() {
       setDiscountSelection(undefined); setCart([]); setView('orders'); setNotice(t('تم تأكيد طلبك بنجاح', 'Your order is confirmed'));
     } catch (error) {
       const failure = message(error);
+      if (failure === orderingNoticeEn) {
+        setOrdersPaused(true);
+        showCheckoutFeedback();
+        return;
+      }
       if (failure.startsWith('Price changed.')) refreshPrices(value => value + 1);
       if (failure.startsWith('The service fee has changed.')) {
         refreshServiceFee(value => value + 1);
@@ -808,6 +812,7 @@ export default function App() {
             </label>
             <div className="payment">◉ {t('الدفع نقداً عند الاستلام', 'Cash on delivery')}</div>
             <div ref={checkoutFeedback} className="checkout-feedback">
+              {ordersPaused && <OrderingNotice t={t} />}
               {checkoutAttempted && checkoutAccessMessage && <div className="alert" role="alert">
                 <p>{checkoutAccessMessage}</p>
                 <button type="button" onClick={() => setLogin(true)}>{t('تسجيل الدخول', 'Sign in')}</button>
@@ -823,7 +828,7 @@ export default function App() {
             </div>
             {pricesFailed ? <button type="button" onClick={() => refreshPrices(value => value + 1)}>{t('إعادة تحميل الأسعار', 'Retry loading prices')}</button>
               : !pricesReady && <p role="status">{t('جارٍ التحقق من الأسعار', 'Checking item prices…')}</p>}
-            <button className="primary" type="submit" disabled={placingOrder || !pricesReady}>{placingOrder ? t('جاري إرسال الطلب…', 'Placing order…') : t('تأكيد الطلب', 'Place order')}</button>
+            <button className="primary" type="submit" disabled={placingOrder || !pricesReady || ordersPaused}>{placingOrder ? t('جاري إرسال الطلب…', 'Placing order…') : t('تأكيد الطلب', 'Place order')}</button>
           </form>
         </div>}
       </section>}

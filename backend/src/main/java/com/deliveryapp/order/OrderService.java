@@ -71,9 +71,12 @@ public class OrderService {
     this.clock = clock;
   }
 
+  static final String ORDERS_PAUSED_MESSAGE = "Kapinda is not accepting orders right now. Please call support.";
+
   @Transactional
   public OrderResponse create(String customerUid, CreateOrderRequest request) {
-    if (!OrderingHours.isOpen(clock)) throw new IllegalArgumentException(OrderingHours.NOTICE);
+    if (homeSettings != null && homeSettings.ordersPaused())
+      throw new IllegalArgumentException(ORDERS_PAUSED_MESSAGE);
     if (request.customerName() == null || request.customerName().isBlank())
       throw new IllegalArgumentException("اسم العميل مطلوب / Customer name is required");
     if (request.customerName().length() > 100)

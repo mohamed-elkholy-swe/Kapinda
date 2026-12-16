@@ -10,6 +10,7 @@ import { categoryKey, findRestaurantCategory, restaurantCategoryLabel } from './
 import { useEffect, useState, type FormEvent } from 'react';
 import Icon from './Icon';
 import Announcement from './Announcement';
+import OrderingNotice from './OrderingNotice';
 import RestaurantImage from './RestaurantImage';
 import { foodEmoji } from './visuals';
 import type { RestaurantSummary, StoreType } from './types';
@@ -133,6 +134,7 @@ export default function HomeBrowse({ searchOpen, setSearchOpen, actorUid, restau
   const isComingSoon = mainCategories.find(c => c.id === mainCategory)?.soon;
   const announcement = t(settings.announcementAr, settings.announcementEn).trim();
   return <div className="fresh-home new-home">
+    {settings.ordersEnabled === false && <OrderingNotice t={t} />}
     {settings.announcementVisible !== false && <Announcement message={announcement} t={t} />}
     {categoryError && <p role="alert">{t('تعذر تحميل التصنيفات.', 'Could not load categories.')} <button onClick={() => void reloadCategories()}>{t('إعادة المحاولة', 'Retry')}</button></p>}
     <div className={searchOpen ? 'banner-search search-open' : 'banner-search'}>

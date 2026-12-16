@@ -249,36 +249,29 @@ class CheckoutRequirementsTest {
     return new CreateOrderRequest(name,"01012345678","Customer address","City",List.of(new CreateOrderItemRequest("r","i",1)));
   }
 
-  @ParameterizedTest
-  @CsvSource({
-    "2026-11-17T01:59:59Z,true", "2026-11-17T02:00:00Z,false",
-    "2026-11-17T13:59:59Z,false", "2026-11-17T14:00:00Z,true",
-    "2026-11-17T22:00:00Z,true", "2026-07-17T00:59:59Z,true",
-    "2026-07-17T01:00:00Z,false", "2026-07-17T12:59:59Z,false",
-    "2026-07-17T13:00:00Z,true"
-  })
-  void respectsCairoBoundariesAndDaylightSaving(String instant, boolean open) {
-    assertEquals(open,OrderingHours.isOpen(clock(instant)));
-  }
-
-  @Test void rejectsClosedHoursAndBlankNamesBeforeSavingOrNotifying() {
+  @Test void rejectsPausedOrdersAndBlankNamesBeforeSavingOrNotifying() {
     var repository=mock(OrderRepository.class);
     var restaurants=mock(RestaurantService.class);
     var profiles=mock(AccountRepository.class);
     var areas=mock(DeliveryAreaRepository.class);
     var closed=new OrderService(restaurants,repository,profiles,areas,clock("2026-11-17T02:00:00Z"));
+    var home = mock(com.deliveryapp.config.HomeSettingsService.class);
+    when(home.ordersPaused()).thenReturn(true);
+    closed.setHomeSettings(home);
     for (var uid : new String[]{
       null,"buyer"}) {
-      assertEquals(OrderingHours.NOTICE,assertThrows(IllegalArgumentException.class,()->closed.create(uid,request("Ahmed"))).getMessage());
+      assertEquals(OrderService.ORDERS_PAUSED_MESSAGE,assertThrows(IllegalArgumentException.class,()->closed.create(uid,request("Ahmed"))).getMessage());
     }
-    var open=new OrderService(restaurants,repository,profiles,areas,clock("2026-11-17T14:00:00Z"));
+    var open=new OrderService(restaurants,repository,profiles,areas,clock("2026-11-17T02:00:00Z"));
+    when(home.ordersPaused()).thenReturn(false);
+    open.setHomeSettings(home);
     for (var name : new String[]{
       null,"","   ","\t\n","a".repeat(101)})
       assertThrows(IllegalArgumentException.class,()->open.create("buyer",request(name)));
     verifyNoInteractions(repository,restaurants,profiles,areas);
   }
 
-  @Test void savesCheckoutNameForGuestsAndMembersAtOpeningTime() {
+  @Test void savesCheckoutNameForGuestsAndMembersDuringFormerClosureHours() {
     var repository=mock(OrderRepository.class);
     var restaurants=mock(RestaurantService.class);
     var areas=mock(DeliveryAreaRepository.class);
@@ -292,12 +285,12 @@ class CheckoutRequirementsTest {
     when(restaurants.findEntityById("r")).thenReturn(restaurant);
     when(restaurants.findMenuItemEntity("r","i")).thenReturn(item);
     when(repository.save(any())).thenAnswer(invocation->invocation.getArgument(0));
-    var service=new OrderService(restaurants,repository,profiles,areas,clock("2026-11-17T14:00:00Z"));
+    var service=new OrderService(restaurants,repository,profiles,areas,clock("2026-11-17T02:00:00Z"));
     for (var uid : new String[]{
       null,"buyer"}) {
       var response=service.create(uid,request("  أحمد علي  "));
       assertEquals("أحمد علي",response.customerName());
-      assertEquals(Instant.parse("2026-11-17T14:00:00Z"),response.createdAt());
+      assertEquals(Instant.parse("2026-11-17T02:00:00Z"),response.createdAt());
     }
     verifyNoInteractions(profiles);
   }

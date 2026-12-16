@@ -178,18 +178,14 @@ export default function App() {
     setLocationOpen(null);
     setLocationChoice(choice => choice && !choice.uid && uid ? { ...choice, uid } : undefined);
   }, [uid]);
-  useEffect(() => {
-    if (view !== 'notifications' || !account) return;
-    if (isAdministrator(account.role)) setAdminSection('orders');
-    setView(isAdministrator(account.role) ? 'admin' : account.role === 'RESTAURANT' ? 'restaurantOrders' : account.role === 'DELIVERY' ? 'delivery' : 'orders');
-  }, [view, account]);
+  const [notificationScreen, setNotificationScreen] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!user || !account) return;
     const uid = user.uid;
     const refresh = async () => {
       try {
         if (await pushSupported() && (pushEnabled(uid) || (pushPreference(uid) === 'enabled' && Notification.permission === 'granted'))) await enablePush(uid, false);
-      } catch { /* The notification panel offers a retry. */ }
+      } catch { /* The notifications screen offers a retry. */ }
     };
     void refresh(); window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
@@ -528,6 +524,10 @@ export default function App() {
     if (adminUser) setAdminSection('orders');
     setView(ordersView);
   }
+  function closeNotifications() {
+    if (history.state?.kapindaNotifications) history.back();
+    else setView('browse');
+  }
   const storeNames = new Map(restaurants.map(r => [r.id, t(r.nameAr || r.name, r.nameEn || r.name).trim() || r.name]));
   return <>
     {user && account?.status === 'ACTIVE' && !login && <PushPrompt key={user.uid} uid={user.uid} t={t} />}
@@ -568,7 +568,9 @@ export default function App() {
         key={user.uid + account.role + (account.restaurantIds || []).join(',')}
         t={t}
         storeNames={storeNames}
-        openOnArrival={view === 'notifications'}
+        screen={view === 'notifications' ? notificationScreen : null}
+        onShow={() => setView('notifications')}
+        onBack={closeNotifications}
         onOpen={(target, status, offerRestaurantId) => {
           if (status === 'OFFER' && offerRestaurantId) {
             setRestaurantId(offerRestaurantId);
@@ -597,6 +599,15 @@ export default function App() {
     </header>
     <StoreNames.Provider value={storeNames}>
     <main>
+      {view === 'notifications' && <div className="page notifications-page">
+        {user && account ? <div ref={setNotificationScreen} /> : <section className="panel modern-inbox">
+          <div className="inbox-title">
+            <button type="button" className="inbox-back" aria-label={t('رجوع', 'Go back')} onClick={closeNotifications}><Icon name="arrow" /></button>
+            <h1>{t('الإشعارات', 'Notifications')}</h1>
+          </div>
+          {!user && <button type="button" className="primary" onClick={() => setLogin(true)}>{t('تسجيل الدخول', 'Sign in')}</button>}
+        </section>}
+      </div>}
       {error && <div className="alert" role="alert">{localizeOrderingMessage(error, t)}<button aria-label={t('إغلاق', 'Dismiss')} onClick={() => setError('')}>×</button></div>}
       {accountError && <div className="alert" role="alert">{t('تعذر تحميل حسابك.', 'Could not load your account.')} {accountError} <button onClick={() => void syncAccount()}>{t('إعادة المحاولة', 'Retry')}</button></div>}
       {locationOpen && <SavedLocations
@@ -910,7 +921,7 @@ export default function App() {
       />}
     </main>
     </StoreNames.Provider>
-    {canShop && count > 0 && view !== 'cart' && <button className="fresh-floating-basket" onClick={() => setView('cart')}><Icon name="bag" /><strong>{count} {t('أصناف', 'items')} · {money(subtotal)}</strong><span>{t('عرض السلة', 'View basket')} <Icon name="arrow" size={19} /></span></button>}
+    {canShop && count > 0 && view !== 'cart' && view !== 'notifications' && <button className="fresh-floating-basket" onClick={() => setView('cart')}><Icon name="bag" /><strong>{count} {t('أصناف', 'items')} · {money(subtotal)}</strong><span>{t('عرض السلة', 'View basket')} <Icon name="arrow" size={19} /></span></button>}
     {adminUser && view === 'admin' ? <nav className="mobile-bottom-nav admin-mobile-nav" aria-label={t('تنقل الإدارة', 'Administration navigation')}><button type='button' onClick={() => setView('browse')}><Icon name='home' /><span>{t('الرئيسية', 'Home')}</span></button>{([
       ['overview', 'home', t('الإدارة', 'Dashboard')], ['orders', 'orders', t('الطلبات', 'Orders')], ['restaurants', 'bag', t('المطاعم', 'Restaurants')], ['users', 'user', t('المستخدمون', 'Users')], ['offers', 'gift', t('العروض', 'Offers')], ['settings', 'settings', t('الإعدادات', 'Settings')]
     ] as const).map(([section, icon, label]) => <button

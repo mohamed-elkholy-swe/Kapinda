@@ -62,7 +62,9 @@ export default function useHistoryState<T extends string>(key: string, fallback:
     if (!scheduled) queueMicrotask(() => {
       const target = pending && cleanRoute(pending); pending = null;
       if (target && target.href !== location.href) {
-        history.pushState(null, '', target);
+        const state = new URLSearchParams(target.hash.slice(1)).get('page') === 'notifications'
+          ? { kapindaNotifications: true } : null;
+        history.pushState(state, '', target);
         window.dispatchEvent(new Event(eventName));
       }
     });

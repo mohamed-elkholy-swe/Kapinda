@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from './api';
 import { statusLabel, type Translate } from './Orders';
 import { statuses, type Order } from './types';
@@ -19,16 +20,18 @@ function visual(status: Notification['status']) {
     default: return 'bell';
   }
 }
-export default function NotificationBell({ t, storeNames, onOpen, openOnArrival = false }: {
+export default function NotificationBell({ t, storeNames, onOpen, screen, onShow, onBack }: {
   t: Translate;
   storeNames: ReadonlyMap<string, string>;
   onOpen: (target: Notification['target'], status: Notification['status'], offerRestaurantId?: string | null) => void;
-  openOnArrival?: boolean;
+  screen: HTMLDivElement | null;
+  onShow: () => void;
+  onBack: () => void;
 }) {
-  const [items, setItems] = useState<Notification[]>([]), [open, setOpen] = useState(openOnArrival), [error, setError] = useState('');
+  const [items, setItems] = useState<Notification[]>([]), [error, setError] = useState('');
   const [busy, setBusy] = useState(false), [loading, setLoading] = useState(true), [filter, setFilter] = useState<'all' | 'unread'>('all');
   const request = useRef(0), mutating = useRef(false);
-  const alive = useRef(true), panel = useRef<HTMLDivElement>(null);
+  const alive = useRef(true);
   async function load() {
     if (mutating.current) return;
     const version = ++request.current;
@@ -52,22 +55,11 @@ export default function NotificationBell({ t, storeNames, onOpen, openOnArrival 
   }, []);
   useAutoRefresh(load, !busy);
   useEffect(() => {
-if (openOnArrival) {
-      setOpen(true);
+    if (screen) {
+      setFilter('all');
       void load();
     }
-}, [openOnArrival]);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => { if (!panel.current?.contains(e.target as Node)) setOpen(false); };
-    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('pointerdown', close);
-      document.removeEventListener('keydown', escape);
-    };
-  }, [open]);
+  }, [screen]);
   async function update(task: () => Promise<void>) {
     if (mutating.current) return;
     mutating.current = true;
@@ -90,7 +82,6 @@ if (openOnArrival) {
       if (!alive.current) return;
       setItems(current => current.map(n => n.id === item.id ? { ...n, read: true } : n));
       if (item.target !== 'browse' || (item.status === 'OFFER' && item.offerRestaurantId)) {
-        setOpen(false);
         onOpen(item.target, item.status, item.offerRestaurantId);
       }
     });
@@ -110,23 +101,20 @@ if (openOnArrival) {
   }
   const unread = items.filter(n => !n.read).length;
   const shown = filter === 'unread' ? items.filter(n => !n.read) : items;
-  return <div className="notification-bell" ref={panel}>
+  return <div className="notification-bell">
     <button
       className="notification-trigger"
       aria-label={t('الإشعارات', 'Notifications') + (unread ? ' (' + unread + ')' : '')}
-      aria-expanded={open}
-      aria-controls={open ? 'notification-panel' : undefined}
-      onClick={() => {
-        setOpen(!open);
-        if (!open) void load();
-      }}
+      aria-current={screen ? 'page' : undefined}
+      onClick={onShow}
     ><Icon name="bell" />{unread > 0 && <b className="notification-count">{unread > 99 ? '99+' : unread}</b>}</button>
-    {open && <section
-      id="notification-panel"
-      className="notification-panel panel modern-inbox"
-      aria-label={t('الإشعارات', 'Notifications')}
-    >
-      <div className="inbox-heading"><h2>{t('الإشعارات', 'Notifications')}</h2><div className="inbox-actions">
+    {screen && createPortal(<section className="panel modern-inbox" aria-labelledby="notifications-title">
+      <div className="inbox-heading"><div className="inbox-title">
+        <button type="button" className="inbox-back" aria-label={t('رجوع', 'Go back')} onClick={onBack}>
+          <Icon name="arrow" />
+        </button>
+        <h1 id="notifications-title">{t('الإشعارات', 'Notifications')}</h1>
+      </div><div className="inbox-actions">
         <button
           type="button"
           aria-label={t('قراءة الكل', 'Mark all as read')}
@@ -175,6 +163,6 @@ if (openOnArrival) {
             {!item.read && <span className="inbox-unread-dot" aria-label={t('غير مقروء', 'Unread')} />}
         </button>;
       })}
-    </section>}
+    </section>, screen)}
   </div>;
 }

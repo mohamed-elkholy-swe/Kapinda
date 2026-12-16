@@ -32,6 +32,8 @@ class GoogleMapsLocationTest {
         "openingTime", "closingTime", "photoUrl")));
       var valid = RestaurantRequests.valid("food");
       assertTrue(validator.validate(valid).isEmpty());
+      assertTrue(validator.validateValue(SaveRestaurantRequest.class, "nameAr", "101").isEmpty());
+      assertTrue(validator.validateValue(SaveRestaurantRequest.class, "nameEn", "101").isEmpty());
     }
   }
 }

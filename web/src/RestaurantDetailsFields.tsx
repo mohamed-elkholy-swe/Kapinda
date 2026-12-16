@@ -43,11 +43,11 @@ export default function RestaurantDetailsFields({ restaurant, t, allowCreateCate
   return <>
     <div className="form-columns">
       <label>{t('اسم المطعم بالعربي', 'Restaurant name in Arabic')}<input
-        name="nameAr" dir="rtl" lang="ar" required maxLength={255} pattern={'.*\\p{Script=Arabic}.*'}
+        name="nameAr" dir="rtl" lang="ar" required maxLength={255}
         defaultValue={details?.nameAr ?? (legacyArabic ? legacy : '')}
       /></label>
       <label>{t('اسم المطعم بالإنجليزي', 'Restaurant name in English')}<input
-        name="nameEn" dir="ltr" lang="en" required maxLength={255} pattern=".*[A-Za-z].*"
+        name="nameEn" dir="ltr" lang="en" required maxLength={255}
         defaultValue={details?.nameEn ?? (legacyArabic ? '' : legacy)}
       /></label>
     </div>

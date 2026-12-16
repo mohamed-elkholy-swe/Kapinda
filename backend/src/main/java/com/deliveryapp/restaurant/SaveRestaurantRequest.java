@@ -11,8 +11,8 @@ import jakarta.validation.constraints.Size;
 import org.hibernate.validator.constraints.URL;
 
 public record SaveRestaurantRequest(
-  @NotBlank @Size(max = 255) @Pattern(regexp = ".*\\p{IsArabic}.*") String nameAr,
-  @NotBlank @Size(max = 255) @Pattern(regexp = ".*[A-Za-z].*") String nameEn,
+  @NotBlank @Size(max = 255) String nameAr,
+  @NotBlank @Size(max = 255) String nameEn,
   @NotBlank String category,
   @NotBlank String deliveryTime,
   @NotNull @Min(0) Integer minimumOrder,

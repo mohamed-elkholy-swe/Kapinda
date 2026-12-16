@@ -33,8 +33,8 @@ export default function EditorForm({ children, t, onSubmit, className = 'form', 
       const validity = element.validity;
       const dateOrder = element.name === 'offerEnd' && !!start?.value && !!element.value && element.value < start.value;
       const missingDescription = hasDescription && ['descriptionAr', 'descriptionEn'].includes(element.name) && !element.value.trim();
-      const wrongArabic = (['nameAr', 'addressAr'].includes(element.name) || (hasDescription && element.name === 'descriptionAr')) && !/\p{Script=Arabic}/u.test(element.value);
-      const wrongEnglish = (['nameEn', 'addressEn'].includes(element.name) || (hasDescription && element.name === 'descriptionEn')) && !/[a-z]/i.test(element.value);
+      const wrongArabic = (element.name === 'nameAr' && validity.patternMismatch) || (element.name === 'addressAr' || (hasDescription && element.name === 'descriptionAr')) && !/\p{Script=Arabic}/u.test(element.value);
+      const wrongEnglish = (element.name === 'nameEn' && validity.patternMismatch) || (element.name === 'addressEn' || (hasDescription && element.name === 'descriptionEn')) && !/[a-z]/i.test(element.value);
       if (validity.valid && !dateOrder && !missingDescription && !wrongArabic && !wrongEnglish && !(element.required && !element.value.trim())) return [];
       const message = dateOrder ? t('تاريخ الانتهاء لازم يكون بعد البداية أو في نفس اليوم.', 'End date must be on or after the start date.')
         : validity.badInput ? t('أدخل قيمة صحيحة.', 'Enter a valid value.')

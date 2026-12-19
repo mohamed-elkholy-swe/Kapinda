@@ -1,5 +1,8 @@
 node_modules/
 dist/
+dist-mobile/
+*.jks
+*.keystore
 .env
 .env.local
 *.local

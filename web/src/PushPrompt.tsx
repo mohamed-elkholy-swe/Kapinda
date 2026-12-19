@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { auth } from './api';
-import { enablePush, pushEnabled, pushSupported } from './push';
+import { enablePush, pushEnabled, pushPermission, pushSupported } from './push';
 import { pushChangeEvent, pushPreference, rememberPushPreference, shouldPromptForPush } from './pushPreference';
 import type { Translate } from './Orders';
 
@@ -12,7 +12,8 @@ export default function PushPrompt({ uid, t }: { uid: string; t: Translate }) {
     const refresh = async () => {
       try {
         const supported = await pushSupported();
-        if (alive) setVisible(shouldPromptForPush(supported, 'Notification' in window ? Notification.permission : 'denied', pushEnabled(uid), pushPreference(uid)));
+        const permission = supported ? await pushPermission() : 'denied';
+        if (alive) setVisible(shouldPromptForPush(supported, permission, pushEnabled(uid), pushPreference(uid)));
       } catch { if (alive) setVisible(false); }
     };
     void refresh();
@@ -35,7 +36,7 @@ export default function PushPrompt({ uid, t }: { uid: string; t: Translate }) {
       if (auth?.currentUser?.uid === uid) setVisible(false);
     }
     catch (e) {
-      if (Notification.permission === 'denied') dismiss();
+      if (await pushPermission().catch(() => 'default') === 'denied') dismiss();
       else setError(e instanceof Error ? e.message : t('تعذر تفعيل الإشعارات. حاول مرة أخرى.', 'Could not enable notifications. Try again.'));
     } finally { setBusy(false); }
   }

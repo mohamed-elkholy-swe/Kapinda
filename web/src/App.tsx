@@ -15,7 +15,8 @@ import RestaurantOrders from './RestaurantOrders';
 import NotificationBell from './NotificationBell';
 import PushPrompt from './PushPrompt';
 import { pushPreference } from './pushPreference';
-import { disablePush, enablePush, pushEnabled, pushSupported } from './push';
+import { disablePush, enablePush, pushEnabled, pushPermission, pushSupported } from './push';
+import { listenForAndroidPushActions } from './androidPush';
 import useHistoryState from './useHistoryState';
 import useAutoRefresh from './useAutoRefresh';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -182,12 +183,14 @@ export default function App() {
     setLocationChoice(choice => choice && !choice.uid && uid ? { ...choice, uid } : undefined);
   }, [uid]);
   const [notificationScreen, setNotificationScreen] = useState<HTMLDivElement | null>(null);
+  useEffect(listenForAndroidPushActions, []);
   useEffect(() => {
     if (!user || !account) return;
     const uid = user.uid;
     const refresh = async () => {
       try {
-        if (await pushSupported() && (pushEnabled(uid) || (pushPreference(uid) === 'enabled' && Notification.permission === 'granted'))) await enablePush(uid, false);
+        if (await pushSupported() && await pushPermission() === 'granted' &&
+            (pushEnabled(uid) || pushPreference(uid) === 'enabled')) await enablePush(uid, false);
       } catch { /* The notifications screen offers a retry. */ }
     };
     void refresh(); window.addEventListener('focus', refresh);

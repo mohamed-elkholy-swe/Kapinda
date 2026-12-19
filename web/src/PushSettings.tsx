@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import Icon from './Icon';
 import { auth } from './api';
-import { disablePush, enablePush, pushEnabled, pushSupported } from './push';
+import { disablePush, enablePush, pushEnabled, pushPermission, pushSupported } from './push';
 import type { Translate } from './Orders';
 import { pushChangeEvent } from './pushPreference';
 
@@ -16,6 +16,8 @@ export default function PushSettings({ t, manage = false }: { t: Translate; mana
         const available = await pushSupported();
         if (!alive) return;
         setSupported(available);
+        if (available) await pushPermission();
+        if (!alive) return;
         if (available && pushEnabled(uid)) {
           await enablePush(uid, false);
           if (alive) {

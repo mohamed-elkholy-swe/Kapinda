@@ -17,6 +17,7 @@ public class FirebasePushSender {
       .putData("title","Kapinda · كابيندا")
       .putData("body","لديك تحديث جديد للطلبات · You have an order update")
       .putData("tag",tag)
+      .setAndroidConfig(androidNotification("Kapinda | كابيندا", "لديك تحديث بشأن طلبك | You have an order update", tag))
       .setWebpushConfig(WebpushConfig.builder().putHeader("TTL","3600").build()).build());
     } catch(FirebaseMessagingException e) {
       throw new SendFailure(e.getMessagingErrorCode());
@@ -40,9 +41,22 @@ public class FirebasePushSender {
       var message = Message.builder().setToken(token).putData("title", title).putData("body", body).putData("tag", tag);
       if (restaurantId != null) message.putData("offerRestaurantId", restaurantId);
       FirebaseMessaging.getInstance().send(message
+        .setAndroidConfig(androidNotification(title, body, tag))
         .setWebpushConfig(WebpushConfig.builder().putHeader("TTL", "3600").build()).build());
     } catch(FirebaseMessagingException e) {
       throw new SendFailure(e.getMessagingErrorCode());
     }
+  }
+
+  private static AndroidConfig androidNotification(String title, String body, String tag) {
+    return AndroidConfig.builder()
+        .setTtl(3_600_000L)
+        .setNotification(AndroidNotification.builder()
+            .setTitle(title)
+            .setBody(body)
+            .setTag(tag)
+            .setVisibility(AndroidNotification.Visibility.PRIVATE)
+            .build())
+        .build();
   }
 }

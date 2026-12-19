@@ -8,7 +8,7 @@ Arabic/English restaurant delivery website for Al Qanater El Khayria.
 - web/: React/TypeScript website, customer ordering and staff dashboards.
 - docs/: API contract and project notes.
 
-The mobile application is retired. Private configuration and local archives are excluded from Git.
+See [MOBILE-BUILDS.md](docs/MOBILE-BUILDS.md) for Android and iOS build preparation. Private configuration and local archives are excluded from Git.
 
 ## Citrus customer experience
 

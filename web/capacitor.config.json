@@ -1,0 +1,15 @@
+{
+  "appId": "us.kapinda.app",
+  "appName": "Kapinda",
+  "webDir": "dist-mobile",
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": ["alert"]
+    }
+  },
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https",
+    "iosScheme": "capacitor"
+  }
+}

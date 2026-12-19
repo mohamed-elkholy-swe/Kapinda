@@ -15,30 +15,13 @@ npm.cmd run dev
 
 Open http://localhost:5173. Start the existing backend separately on port 8080 with PostgreSQL configured. The development server proxies `/api` to `http://localhost:8080`.
 
-## Firebase sign-in
+## SMS sign-in
 
-Fill the four `VITE_FIREBASE_*` values in `.env.local` using the public web app configuration from your existing Firebase project. Restart Vite after changes. In Firebase Authentication, enable Email/Password and/or Google and add your local and deployed hostnames to Authorized domains. New Firebase projects may need `localhost` added explicitly.
+Set the public `VITE_FIREBASE_*` values in `.env.local` from the Firebase web app configuration. The backend sends the SMS through ZADX and issues a Firebase custom token after verifying the code. Check `/api/auth/phone/status` if SMS sign-in is unavailable.
 
-Do not copy backend/.env into the web project: it contains backend secrets. Never put service-account JSON, database passwords, or private keys in a VITE variable: all VITE values are public browser data.
+With `npm run dev -- --mode debug`, the browser logs allowlisted metadata such as HTTP status and timing. Keep credentials, OTPs and Firebase tokens out of shared logs.
 
-The backend must also have Firebase Admin configured. `/api/account/me` supplies the account role; the browser never grants admin access. Existing backend admin-email configuration determines administrators.
-
-## Logs and Google sign-in troubleshooting
-
-Run `npm run dev -- --mode debug` to enable diagnostics in the browser console and Vite terminal. In the browser console, enable the Debug or Verbose level and filter for `[Kapinda]`. The terminal receives events while the Vite WebSocket connection is active. Earlier initialization events are available in the browser console.
-
-Examples:
-
-```text
-[Kapinda] auth.google.started {}
-[Kapinda] auth.google.failed {"code":"auth/internal-error"}
-```
-
-This indicates a Firebase/Google sign-in failure before backend account loading. An `api.failed` event after sign-in can show the HTTP status of a backend failure. Diagnostics record allowlisted metadata such as HTTP status, timing, and Firebase error codes.
-
-`auth/internal-error` is generic; the code alone does not establish its cause. Check Authentication → Sign-in method → Google in the same Firebase project and confirm it is enabled with a support email. Check that your public configuration matches the Firebase **web app** configuration under Project settings. Ensure the hostname you use (`localhost` or `127.0.0.1`) is listed in Authentication → Settings → Authorized domains. Test in a normal Chrome or Edge browser with popups allowed. If it still fails, open developer tools → Network, preserve the log, reproduce the failure, and inspect the failing Firebase request's error response. Never share tokens, authorization headers, full HAR files, or private credentials.
-
-The server service-account JSON is used only by the backend; replacing it does not fix a browser Google popup error.
+Account roles come from `/api/account/me`. To bootstrap administrator access, configure `DELIVERY_ADMIN_PHONES` on the backend and sign in with that verified number.
 
 ## Included
 
@@ -49,12 +32,12 @@ Opening a restaurant requests `/api/restaurants/{id}`. Previously opened menus a
 - Arabic-first RTL interface with an English switch and responsive layouts.
 - Public restaurant browsing, category filters, search across restaurants and dishes, and menus.
 - In-memory basket, quantity adjustment, cash checkout with phone/address/area validation.
-- Firebase email registration, email/password login, Google popup login, and logout.
+- SMS login and logout.
 - Account synchronization, order confirmation, identity-scoped order history, and manual status refresh.
 - Admin order listing/status updates and restaurant/menu create, edit, and delete tools.
 - Loading, empty, error, timeout, and retry states; backend data only, without mock restaurants.
 
-The signed-in avatar opens My account, with editable name and phone, a read-only sign-in email, and the complete order history. A random illustrated avatar is stored per account in this browser; no external avatar service receives account details. My orders lists the signed-in customer's history, with current/past filters and detail links. Phone numbers saved in the profile prefill checkout. The basket intentionally stays in memory and clears on page reload or sign-out. Delivery fees and final prices are calculated by the backend (currently EGP 18 delivery). An uncertain network response after submitting should be checked before placing another order: the existing backend has no idempotency support.
+The signed-in avatar opens My account, with editable name and phone, and the complete order history. A random illustrated avatar is stored per account in this browser; no external avatar service receives account details. My orders lists the signed-in customer's history, with current/past filters and detail links. Phone numbers saved in the profile prefill checkout. The basket intentionally stays in memory and clears on page reload or sign-out. Delivery fees and final prices are calculated by the backend (currently EGP 18 delivery). An uncertain network response after submitting should be checked before placing another order: the existing backend has no idempotency support.
 
 Administrators land on a separate workspace with Overview, Orders, Restaurants, Add Restaurant, Menu management, and People & support screens. Summary values use actual backend records; delivered order value includes delivery fees and excludes cancelled or pending orders. Orders support search, status filters, details, and status changes. Restaurant and dish deletion require confirmation.
 
@@ -91,7 +74,7 @@ Set the real support number in Admin → People & support → Order support phon
 
 Ready, unassigned orders appear in the delivery queue without customer phone/address. A delivery person claims an order before seeing those details. Claiming uses a database row lock so two people cannot take the same order. Only the assigned person can move it from READY to OUT_FOR_DELIVERY to DELIVERED. Admins retain order-status control. Delivery staff do not receive user search or restaurant editing permissions.
 
-Restart the backend for the new endpoints and schema. The existing development schema update creates account_restaurant_assignments, support_settings, and the nullable orders.delivery_person_uid column. A transactional startup upgrade expands PostgreSQL's existing app_users_role_check to the four supported roles; no existing account or order is deleted. New accounts remain customers unless the existing admin-email bootstrap applies. Existing roles are not reassigned automatically.
+Restart the backend for the new endpoints and schema. The existing development schema update creates account_restaurant_assignments, support_settings, and the nullable orders.delivery_person_uid column. A transactional startup upgrade expands PostgreSQL's existing app_users_role_check to the four supported roles; no existing account or order is deleted. New accounts are customers by default. The backend can grant administrator access to a verified phone number configured in `DELIVERY_ADMIN_PHONES`.
 
 ## Kapinda design and simple backend startup
 

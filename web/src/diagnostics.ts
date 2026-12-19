@@ -1,9 +1,7 @@
 // Keep diagnostics to fixed event names and explicitly allowed metadata.
 // Never log errors wholesale: Firebase errors can contain account data or tokens.
 export const diagnosticEvents = [
-  'auth.config.ready', 'auth.config.missing', 'auth.google.started',
-  'auth.google.succeeded', 'auth.google.failed', 'auth.email.started',
-  'auth.email.succeeded', 'auth.email.failed', 'auth.state.signed-in',
+  'auth.config.ready', 'auth.config.missing', 'auth.state.signed-in',
   'auth.state.signed-out', 'auth.state.failed', 'account.sync.started',
   'account.sync.succeeded', 'account.sync.failed', 'api.started',
   'api.succeeded', 'api.failed', 'ui.action.failed',

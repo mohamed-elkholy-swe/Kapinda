@@ -23,7 +23,9 @@ Google and mobile-number sign-in use separate account identities. Kapinda genera
 3. Copy web/.env.example to web/.env.local and enter your public Firebase web configuration.
 4. From web/, run npm ci and npm run dev. Open the address printed by Vite.
 
-The backend uses port 8080 by default. Allow your website hostname in Firebase Authentication.
+The backend uses port 8080 by default. Kapinda signs in by SMS through ZADX and uses Firebase custom tokens for authenticated requests. Set `PHONE_LOGIN_ENABLED=true` and configure the SMS provider and OTP secret.
+
+To bootstrap a full administrator, set `DELIVERY_ADMIN_PHONES` to the administrator's verified Egyptian mobile number in the backend environment. The account receives the role after SMS sign-in and account sync. Once the role is saved, you can remove the bootstrap value. Assign delivery and restaurant roles to their phone accounts from the admin dashboard.
 
 ## Roles
 

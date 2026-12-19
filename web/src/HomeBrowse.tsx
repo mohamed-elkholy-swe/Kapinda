@@ -58,15 +58,17 @@ export default function HomeBrowse({ searchOpen, setSearchOpen, actorUid, restau
       return;
     }
     let cancelled = false;
+    const request = new AbortController();
     setSearchError(false);
     const timer = window.setTimeout(() => {
-      api<RestaurantSummary[]>(`/restaurants/summaries?search=${encodeURIComponent(query)}`).then(rows => {
+      api<RestaurantSummary[]>(`/restaurants/summaries?search=${encodeURIComponent(query)}`, { signal: request.signal }).then(rows => {
         if (!cancelled) setMatches({ query, ids: rows.map(r => r.id) });
       }).catch(() => { if (!cancelled) setSearchError(true); });
     }, 250);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      request.abort();
     };
   }, [query, searchRetry]);
   const [filters, setFilters] = useState(false), [sort, setSort] = useState<StoreSort>('recommended'), [onlyFavourites, setOnlyFavourites] = useState(false);

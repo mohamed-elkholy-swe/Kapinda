@@ -6,10 +6,9 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AllowedLoginTest {
-  @Test void googleIsAllowedButOtherProvidersAreNot() {
-    assertTrue(FirebaseAuthenticationFilter.isAllowedLogin("google-user", Map.of("firebase", Map.of("sign_in_provider", "google.com"))));
+  @Test void firebaseProvidersOtherThanKapindaCustomSmsAreRejected() {
     for (String provider : new String[]{
-      "password", "phone", "anonymous", "facebook.com", "custom"}) {
+      "google.com", "password", "phone", "anonymous", "facebook.com", "custom"}) {
       assertFalse(FirebaseAuthenticationFilter.isAllowedLogin("user", Map.of("firebase", Map.of("sign_in_provider", provider), "email_verified", true)));
     }
     assertFalse(FirebaseAuthenticationFilter.isAllowedLogin("user", Map.of()));
@@ -21,5 +20,9 @@ class AllowedLoginTest {
     assertTrue(FirebaseAuthenticationFilter.isAllowedLogin(uid, claims));
     assertFalse(FirebaseAuthenticationFilter.isAllowedLogin("google-user", claims));
     assertFalse(FirebaseAuthenticationFilter.isAllowedLogin(uid, Map.of("firebase", Map.of("sign_in_provider", "custom"), "login_method", "phone")));
+    assertFalse(FirebaseAuthenticationFilter.isAllowedLogin(uid,
+      Map.of("firebase", Map.of("sign_in_provider", "custom"), "login_method", "whatsapp", "verified_phone", phone)));
+    assertFalse(FirebaseAuthenticationFilter.isAllowedLogin(uid,
+      Map.of("firebase", Map.of("sign_in_provider", "google.com"), "login_method", "phone", "verified_phone", phone)));
   }
 }

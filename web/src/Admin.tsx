@@ -47,8 +47,11 @@ export default function Admin({ t, money, onChange, actorUid, actorRole }: Props
   const [productFormOpen, setProductFormOpen] = useState(false);
   const [menuItem, setMenuItem] = useState<MenuItem | null>(null);
   async function refresh() {
-    const [nextOrders, nextRestaurants] = await Promise.all([api<Order[]>('/admin/orders', {}, true), api<Restaurant[]>('/admin/restaurants', {}, true)]);
-    await reloadCategories();
+    const [nextOrders, nextRestaurants] = await Promise.all([
+      api<Order[]>('/admin/orders', {}, true),
+      api<Restaurant[]>('/admin/restaurants', {}, true),
+      reloadCategories(),
+    ]);
     setOrders(nextOrders); setRestaurants(nextRestaurants); setLoaded(true);
     if (!loaded) setError('');
   }

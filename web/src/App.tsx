@@ -1,17 +1,14 @@
 import { StoreNames } from './useLocalizedOrders';
 import CheckoutDiscount, { deliveryDiscountFor, type AppliedDiscount } from './CheckoutDiscount';
-import RestaurantReviews from './RestaurantReviews';
 import PhoneLogin from './PhoneLogin';
 import { asciiDigits } from './phoneLoginUtils';
 import { configuredProduct, configurationKey, repriceCartLine, withCampaignPrice } from './productOptions';
 import type { HomeSettings, Offer } from './HomeSettings';
 import { orderingNoticeEn, localizeOrderingMessage } from './orderingHours';
 import OrderingNotice from './OrderingNotice';
-import { authErrorMessage } from './authErrors';
 import HomeBrowse from './HomeBrowse';
 import SavedLocations, { useSavedLocations, type LocationChoice } from './SavedLocations';
 import Icon from './Icon';
-import RestaurantOrders from './RestaurantOrders';
 import NotificationBell from './NotificationBell';
 import PushPrompt from './PushPrompt';
 import { pushPreference } from './pushPreference';
@@ -19,24 +16,26 @@ import { disablePush, enablePush, pushEnabled, pushPermission, pushSupported } f
 import { listenForAndroidPushActions } from './androidPush';
 import useHistoryState from './useHistoryState';
 import useAutoRefresh from './useAutoRefresh';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { deleteUser, GoogleAuthProvider, onAuthStateChanged, signInWithCredential, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { api, auth } from './api';
 import { loadServiceFee, type ServiceFee } from './ServiceFeeSettings';
 import { type Account, type Line, type Order, type Restaurant, type RestaurantSummary, type ProductSelection } from './types';
-import Admin from './Admin';
 import Avatar from './Avatar';
 import BrandMark from './BrandMark';
 
 import { isAdministrator, canUseDelivery, canManageRestaurants } from './permissions';
-import Profile from './Profile';
 import Orders from './Orders';
-import RestaurantPage from './RestaurantPage';
-import Delivery from './Delivery';
-import RestaurantWorkspace from './RestaurantWorkspace';
 import { diagnostic, errorCode } from './diagnostics';
 
 const checkoutFields = ['customerName', 'phone', 'pin', 'address'] as const;
+const Admin = lazy(() => import('./Admin'));
+const Delivery = lazy(() => import('./Delivery'));
+const Profile = lazy(() => import('./Profile'));
+const RestaurantOrders = lazy(() => import('./RestaurantOrders'));
+const RestaurantPage = lazy(() => import('./RestaurantPage'));
+const RestaurantReviews = lazy(() => import('./RestaurantReviews'));
+const RestaurantWorkspace = lazy(() => import('./RestaurantWorkspace'));
 type CheckoutField = typeof checkoutFields[number];
 type CheckoutErrors = Partial<Record<CheckoutField, [string, string]>>;
 
@@ -56,7 +55,8 @@ export default function App() {
     } catch { }
   }, [theme, lang]);
   const t = (ar: string, en: string) => lang === 'ar' ? ar : en;
-  const money = (n: number) => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG', { style: 'currency', currency: 'EGP', maximumFractionDigits: 0 }).format(n);
+  const currency = useMemo(() => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG', { style: 'currency', currency: 'EGP', maximumFractionDigits: 0 }), [lang]);
+  const money = (n: number) => currency.format(n);
   const [locationChoice, setLocationChoice] = useState<{ uid?: string; location: LocationChoice }>();
   const [locationOpen, setLocationOpen] = useState<'choose' | 'manage' | null>(null);
   const [restaurants, setRestaurants] = useState<RestaurantSummary[]>([]);
@@ -78,20 +78,20 @@ export default function App() {
   const [restaurantCache, setRestaurantCache] = useState<Record<string, Restaurant>>({});
   const [offers, setOffers] = useState<Offer[]>([]);
   const cachedRestaurant = restaurantCache[restaurantId];
-  const selected = cachedRestaurant ? {
+  const selected = useMemo(() => cachedRestaurant ? {
     ...cachedRestaurant,
     name: t(cachedRestaurant.details?.nameAr ?? '', cachedRestaurant.details?.nameEn ?? '') || cachedRestaurant.name,
     menu: cachedRestaurant.menu.map(item => withCampaignPrice(item, cachedRestaurant.id, offers)),
-  } : null;
+  } : null, [cachedRestaurant, lang, offers]);
   const [menuError, setMenuError] = useState('');
   const [menuRequest, setMenuRequest] = useState(0);
   const setSelected = (restaurant: { id: string } | null) => setRestaurantId(restaurant?.id || '');
   const [cartLines, setCart] = useState<Line[]>([]);
   const [view, setView] = useHistoryState<'browse' | 'reviews' | 'cart' | 'track' | 'admin' | 'profile' | 'orders' | 'restaurant' | 'delivery' | 'workspace' | 'restaurantOrders' | 'notifications'>('page', 'browse');
-  const cart = cartLines.map(line => {
+  const cart = useMemo(() => cartLines.map(line => {
     const item = restaurantCache[line.restaurantId]?.menu.find(row => row.id === line.menuItemId);
     return item ? repriceCartLine(line, item, offers) : line;
-  });
+  }), [cartLines, restaurantCache, offers]);
   const restaurantIdsKey = JSON.stringify([...new Set(cartLines.map(line => line.restaurantId))]);
   const [priceAttempt, refreshPrices] = useState(0);
   const [ordersPaused, setOrdersPaused] = useState(false);
@@ -143,8 +143,6 @@ export default function App() {
 
 
   const [login, setLogin] = useState(false);
-  const [authFailure, setAuthFailure] = useState<{ error: unknown } | null>(null);
-  useEffect(() => { setAuthFailure(null); }, [login]);
   const [user, setUser] = useState<User | null>(null);
   const [checkoutAttempted, setCheckoutAttempted] = useState(false);
   const [checkoutSubmitError, setCheckoutSubmitError] = useState('');
@@ -197,7 +195,7 @@ export default function App() {
     return () => window.removeEventListener('focus', refresh);
   }, [user?.uid, account?.uid]);
   const [accountError, setAccountError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const signingOut = useRef(false);
   const [notice, setNotice] = useState('');
   const submitting = useRef(false);
   useEffect(() => {
@@ -241,7 +239,7 @@ export default function App() {
     catch (e) { setError(message(e)); } finally { setLoading(false); }
   }
   useEffect(() => { void loadRestaurants(); }, []);
-  useAutoRefresh(async () => { setRestaurants(await api<RestaurantSummary[]>('/restaurants/summaries')); });
+  useAutoRefresh(async () => { setRestaurants(await api<RestaurantSummary[]>('/restaurants/summaries')); }, view === 'browse');
   useEffect(() => {
     if (!isAdministrator(account?.role)) return;
     if (view === 'workspace' || view === 'restaurantOrders' || view === 'delivery') {
@@ -249,9 +247,7 @@ export default function App() {
       setView('admin');
     }
   }, [account?.role, view]);
-  const googleSigningIn = useRef(false);
-  async function syncAccount(loadedAccount?: Account) {
-    if (googleSigningIn.current) return;
+  async function syncAccount() {
     setAccountError('');
     diagnostic('account.sync.started');
     const current = auth?.currentUser;
@@ -260,9 +256,8 @@ export default function App() {
     try {
       const token = await current.getIdTokenResult();
       if (current !== auth?.currentUser) return;
-      if (token.signInProvider !== 'google.com' &&
-        !(token.signInProvider === 'custom' && (token.claims.login_method === 'phone' || token.claims.login_method === 'whatsapp') &&
-          typeof token.claims.verified_phone === 'string' && current.uid.startsWith('whatsapp_'))) {
+      if (token.signInProvider !== 'custom' || token.claims.login_method !== 'phone' ||
+          typeof token.claims.verified_phone !== 'string' || !current.uid.startsWith('whatsapp_')) {
         setAccount(null);
         await signOut(auth!);
         setLogin(true);
@@ -273,8 +268,8 @@ export default function App() {
       return;
     }
     try {
-      const result = loadedAccount ?? await api<Account>('/account/me', {}, true);
-      if (!googleSigningIn.current && current === auth?.currentUser) {
+      const result = await api<Account>('/account/me', {}, true);
+      if (current === auth?.currentUser) {
         if (result.status === 'REMOVED') {
           await signOut(auth!);
           setNotice(t('تم حذف حسابك من كابيندا.', 'Your Kapinda account has been removed.'));
@@ -286,7 +281,7 @@ export default function App() {
       }
     }
     catch (e) {
-      if (!googleSigningIn.current && current === auth?.currentUser) {
+      if (current === auth?.currentUser) {
         setAccountError(message(e));
         diagnostic('account.sync.failed', { code: errorCode(e) });
       }
@@ -327,41 +322,18 @@ export default function App() {
     const timer = setTimeout(() => setNotice(''), 3500);
     return () => clearTimeout(timer);
   }, [notice]);
-  async function action(task: () => Promise<void>, authentication = false) {
-    setBusy(true); setError(''); setAuthFailure(null);
-    try { await task(); } catch (e) {
-      diagnostic('ui.action.failed', { code: errorCode(e) });
-      if (authentication) setAuthFailure({ error: e }); else setError(message(e));
-    } finally { setBusy(false); }
-  }
-  async function googleSignIn() {
-    if (googleSigningIn.current) return;
-    if (!auth) throw new Error('Firebase is not configured');
-    googleSigningIn.current = true;
-    diagnostic('auth.google.started');
-    let removedUser: User | undefined;
+  async function logout() {
+    if (signingOut.current || !auth) return;
+    signingOut.current = true;
+    setError('');
     try {
-      const result = await signInWithPopup(auth, new GoogleAuthProvider());
-      if (auth.currentUser !== result.user) throw new Error('Google sign-in changed');
-      const existing = await api<Account>('/account/me', {}, true);
-      if (existing.status === 'REMOVED') {
-        removedUser = result.user;
-        const credential = GoogleAuthProvider.credentialFromResult(result);
-        if (!credential || auth.currentUser !== removedUser) throw new Error('Google sign-in could not be renewed');
-        // A fresh Firebase UID keeps previous orders tied to the removed account.
-        await deleteUser(removedUser);
-        await signInWithCredential(auth, credential);
-      }
-      googleSigningIn.current = false;
-      await syncAccount(existing.status === 'REMOVED' ? undefined : existing);
-      diagnostic('auth.google.succeeded');
+      await disablePush(false);
+      await signOut(auth);
     } catch (e) {
-      if (removedUser && auth.currentUser === removedUser) await signOut(auth);
-      if (!auth.currentUser) setLogin(true);
-      diagnostic('auth.google.failed', { code: errorCode(e) });
-      throw e;
+      diagnostic('ui.action.failed', { code: errorCode(e) });
+      setError(message(e));
     } finally {
-      googleSigningIn.current = false;
+      signingOut.current = false;
     }
   }
   function add(restaurant: Restaurant, item: Restaurant['menu'][number], selections: ProductSelection[] = []) {
@@ -396,15 +368,17 @@ export default function App() {
   useEffect(() => {
     if (!canShop || view !== 'cart' || !user || account?.status !== 'ACTIVE' || !cart.length || latitude === undefined || longitude === undefined) return;
     let current = true;
+    const request = new AbortController();
     setQuote(undefined);
     api<{ fee: number; kilometers: number; provider?: string }>('/orders/delivery-quote', {
       method: 'POST',
+      signal: request.signal,
       body: JSON.stringify({ restaurantIds: JSON.parse(restaurantIdsKey), destination: { latitude, longitude } })
     }, true).then(
       result => { if (current) setQuote({ key: quoteKey, fee: result.fee, kilometers: result.kilometers, provider: result.provider }); },
       error => { if (current) setQuote({ key: quoteKey, error: message(error) }); }
     );
-    return () => { current = false; };
+    return () => { current = false; request.abort(); };
   }, [canShop, view, user?.uid, account?.status, restaurantIdsKey, latitude, longitude, quoteKey, quoteAttempt]);
 
   function clearCheckoutError(field: CheckoutField) {
@@ -842,6 +816,7 @@ export default function App() {
         setMenuError('');
         setMenuRequest(value => value + 1);
       }}>{t('إعادة المحاولة', 'Retry')}</button></div> : <p role="status">{t('جاري تحميل المنيو…', 'Loading menu…')}</p>}</section>}
+      <Suspense fallback={<section className="page" role="status">{t('جارٍ التحميل…', 'Loading…')}</section>}>
       {view === 'restaurant' && selected && <RestaurantPage
         openOffers={restaurantOffers === "1"}
         key={selected.id}
@@ -905,10 +880,7 @@ export default function App() {
         savedLocationCount={savedLocations.loading || savedLocations.error ? undefined : savedLocations.locations.length}
         onLocations={() => setLocationOpen('manage')}
         onRemoved={() => setNotice(t('تم حذف حسابك من كابيندا.', 'Your Kapinda account has been removed.'))}
-        onLogout={() => void action(async () => {
-          await disablePush(false);
-          await signOut(auth!);
-        })}
+        onLogout={() => void logout()}
       />}
       {view === 'restaurantOrders' && user && canManageRestaurants(account?.role) && <RestaurantOrders key={user.uid + (account?.restaurantIds || []).join(',')} t={t} money={money} canCancel={account?.role !== 'SUB_ADMIN'} />}
       {canShop && (view === 'orders' || view === 'track') && user && account && <Orders
@@ -927,6 +899,7 @@ export default function App() {
         actorRole={account.role}
         onChange={() => void loadRestaurants()}
       />}
+      </Suspense>
     </main>
     </StoreNames.Provider>
     {canShop && count > 0 && view !== 'cart' && view !== 'notifications' && <button className="fresh-floating-basket" onClick={() => setView('cart')}><Icon name="bag" /><strong>{count} {t('أصناف', 'items')} · {money(subtotal)}</strong><span>{t('عرض السلة', 'View basket')} <Icon name="arrow" size={19} /></span></button>}
@@ -975,22 +948,9 @@ export default function App() {
       >
         <button className="close" aria-label={t('إغلاق', 'Close')} onClick={() => setLogin(false)}>×</button>
         <span className="eyebrow">{t('أهلاً بك في كابيندا', 'WELCOME TO KAPINDA')}</span>
-        <h2>{t('تسجيل الدخول', 'Sign in')}</h2>
-        <p className="muted">{t('اختر طريقة الدخول أو إنشاء حساب جديد.', 'Choose a method to sign in or create an account.')}</p>
-        {!auth && <p className="alert">{t('تسجيل الدخول غير متاح حالياً.', 'Sign-in is currently unavailable.')}</p>}
-        {authFailure && <p className="alert" role="alert">{authErrorMessage(authFailure.error, t)}</p>}
-        <button className="google full login-google" disabled={busy || !auth} onClick={() => void action(googleSignIn, true)}>
-          <svg width="22" height="22" viewBox="0 0 48 48" aria-hidden="true"><path
-            fill="#4285F4"
-            d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5h6.6c3.8-3.5 6.1-8.7 6.1-14.9Z"
-          /><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.6l-6.6-5a12.3 12.3 0 0 1-18.3-6.5H5.8v5.2A20 20 0 0 0 24 44Z" /><path fill="#FBBC05" d="M12.6 27.9a12 12 0 0 1 0-7.8v-5.2H5.8a20 20 0 0 0 0 18.2Z" /><path
-              fill="#EA4335"
-              d="M24 11.9c3 0 5.6 1 7.7 3l5.8-5.8A19.3 19.3 0 0 0 24 4 20 20 0 0 0 5.8 14.9l6.8 5.2A12 12 0 0 1 24 11.9Z"
-            /></svg>
-          {t('المتابعة باستخدام Google', 'Continue with Google')}
-        </button>
-        <div className="login-divider"><span>{t('أو', 'or')}</span></div>
-        <PhoneLogin t={t} disabled={busy || !auth} />
+        <h2>{t('تسجيل الدخول برقم الموبايل', 'Sign in with your mobile number')}</h2>
+        {auth ? <PhoneLogin t={t} /> :
+          <p className="alert" role="status">{t('تسجيل الدخول غير متاح حاليًا.', 'Sign-in is currently unavailable.')}</p>}
       </section>
     </div>}
   </>;

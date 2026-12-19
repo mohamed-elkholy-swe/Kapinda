@@ -1,6 +1,7 @@
 package com.deliveryapp.config;
 
 import com.deliveryapp.account.AuthenticatedUser;
+import com.deliveryapp.auth.PhoneIdentity;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
@@ -83,23 +84,20 @@ public class FirebaseAuthenticationFilter extends OncePerRequestFilter {
       return;
     }
     if (!isAllowedLogin(token.getUid(), token.getClaims())) {
-      response.sendError(403, "Sign in with Google or your mobile number to continue");
+      response.sendError(403, "Sign in with your mobile number to continue");
       return;
     }
-    String phone = token.getClaims().get("verified_phone") instanceof String value
-      && token.getUid().startsWith("whatsapp_") ? value : null;
+    String phone = (String) token.getClaims().get("verified_phone");
     request.setAttribute("authenticatedUser", new AuthenticatedUser(token.getUid(), token.getEmail() == null ? "" : token.getEmail(), phone));
       chain.doFilter(request, response);
   }
 
   static boolean isAllowedLogin(String uid, Map<String, Object> claims) {
     if (!(claims.get("firebase") instanceof Map<?, ?> firebase)) return false;
-    Object provider = firebase.get("sign_in_provider");
-    if ("google.com".equals(provider)) return true;
-    if (!"custom".equals(provider) || !("phone".equals(claims.get("login_method")) || "whatsapp".equals(claims.get("login_method")))
+    if (!"custom".equals(firebase.get("sign_in_provider")) || !"phone".equals(claims.get("login_method"))
         || !(claims.get("verified_phone") instanceof String phone)) return false;
     try {
-      return uid.equals(com.deliveryapp.auth.PhoneIdentity.uid(phone));
+      return uid.equals(PhoneIdentity.uid(phone));
     } catch (IllegalArgumentException e) {
       return false;
     }

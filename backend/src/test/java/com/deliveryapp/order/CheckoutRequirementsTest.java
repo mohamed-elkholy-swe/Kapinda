@@ -71,6 +71,41 @@ class CheckoutRequirementsTest {
     assertEquals(new DeliveryRouting.Quote(25, 3, "geoapify"), DeliveryRouting.readQuote(body, true));
   }
 
+  @ParameterizedTest
+  @CsvSource({"429, 0, 2", "200, 7001, 1"})
+  void usesConfiguredBackupForProviderFailureButHonorsRange(int primaryStatus, int primaryDistance, int requests) throws Exception {
+    var restaurants = mock(RestaurantService.class);
+    var restaurant = new RestaurantEntity("r", "Kitchen", "food", "New", "30 min", 0, "restaurant");
+    var details = new RestaurantDetails();
+    details.latitude = 30.19;
+    details.longitude = 31.13;
+    restaurant.setDetails(details);
+    when(restaurants.findEntityById("r")).thenReturn(restaurant);
+    var http = mock(java.net.http.HttpClient.class);
+    when(http.send(any(java.net.http.HttpRequest.class), org.mockito.ArgumentMatchers.<java.net.http.HttpResponse.BodyHandler<String>>any()))
+        .thenAnswer(call -> {
+          java.net.http.HttpRequest request = call.getArgument(0);
+          @SuppressWarnings("unchecked")
+          java.net.http.HttpResponse<String> response = mock(java.net.http.HttpResponse.class);
+          boolean primary = request.uri().getHost().equals("api.geoapify.com");
+          when(response.statusCode()).thenReturn(primary ? primaryStatus : 200);
+          when(response.body()).thenReturn(primary
+              ? "{\"features\":[{\"properties\":{\"distance\":%s}}]}".formatted(primaryDistance)
+              : "{\"code\":\"Ok\",\"routes\":[{\"distance\":3000}]}");
+          return response;
+        });
+    var routing = new DeliveryRouting(restaurants, new com.fasterxml.jackson.databind.ObjectMapper(),
+        "https://routing.example.test", "test", http);
+    var pin = new DeliveryRouting.Pin(30.20, 31.14);
+    if (primaryStatus == 200) {
+      var error = assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> routing.quote(List.of("r"), pin));
+      assertEquals(422, error.getStatusCode().value());
+    } else {
+      assertEquals(new DeliveryRouting.Quote(25, 3, "osrm"), routing.quote(List.of("r"), pin));
+    }
+    verify(http, times(requests)).send(any(), any());
+  }
+
   @Test void limitsUnroundedDrivingDistanceForBothRoutingProviders() throws Exception {
     var json = new com.fasterxml.jackson.databind.ObjectMapper();
     for (boolean geoapify : new boolean[]{true, false}) {

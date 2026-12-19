@@ -19,7 +19,7 @@ class PhoneLoginTest {
     when(repository.findById(googleUid)).thenReturn(Optional.of(google));
     when(repository.findById(phoneUid)).thenReturn(Optional.empty());
     when(repository.save(any())).thenAnswer(i->i.getArgument(0));
-    var accounts=new AccountService(repository,"buyer@gmail.com");
+    var accounts=new AccountService(repository,"01112345678");
     var phoneAccount=accounts.getOrCreate(new AuthenticatedUser(phoneUid,"","+201012345678"));
     assertEquals(phoneUid,phoneAccount.getUid());
     assertEquals("+201012345678",phoneAccount.getPhoneNumber());
@@ -27,6 +27,28 @@ class PhoneLoginTest {
     assertEquals(AccountRole.CUSTOMER,phoneAccount.getRole());
     assertNotSame(google,phoneAccount);
     assertSame(google,accounts.getOrCreate(new AuthenticatedUser(googleUid,"buyer@gmail.com")));
+  }
+
+  @Test void configuredVerifiedPhoneBootstrapsOnlyAnActiveMatchingIdentity() {
+    var repository = mock(AccountRepository.class);
+    String phone = "+201012345678";
+    String uid = PhoneIdentity.uid(phone);
+    var verified = new AuthenticatedUser(uid, "", phone);
+    var accounts = new AccountService(repository, "01012345678");
+    when(repository.save(any())).thenAnswer(call -> call.getArgument(0));
+
+    assertEquals(AccountRole.ADMIN, accounts.getOrCreate(verified).getRole());
+    assertEquals(AccountRole.CUSTOMER, accounts.getOrCreate(new AuthenticatedUser("unrelated-uid", "", phone)).getRole());
+    assertEquals(AccountRole.CUSTOMER, accounts.getOrCreate(new AuthenticatedUser(uid, "")).getRole());
+
+    var customer = new AccountEntity(uid, "", AccountRole.CUSTOMER, AccountStatus.ACTIVE);
+    when(repository.findByUid(uid)).thenReturn(Optional.of(customer));
+    assertEquals(AccountRole.ADMIN, accounts.getOrCreate(verified).getRole());
+
+    var removed = new AccountEntity(uid, "", AccountRole.CUSTOMER, AccountStatus.REMOVED);
+    when(repository.findByUid(uid)).thenReturn(Optional.of(removed));
+    assertEquals(AccountStatus.REMOVED, accounts.getOrCreate(verified).getStatus());
+    assertEquals(AccountRole.CUSTOMER, removed.getRole());
   }
 
   @Test void invalidExpiredAndReplayedCodesNeverIssueTokens() throws Exception {

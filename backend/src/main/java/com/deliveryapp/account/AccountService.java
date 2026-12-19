@@ -1,6 +1,9 @@
 package com.deliveryapp.account;
 
+import com.deliveryapp.auth.PhoneIdentity;
 import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -8,21 +11,29 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AccountService {
   private final AccountRepository repository;
-  private final String[] adminEmails;
+  private final Set<String> adminPhoneUids;
 
-  public AccountService(AccountRepository repository, @Value("${delivery.admin-emails:}") String adminEmails) {
+  public AccountService(AccountRepository repository, @Value("${delivery.admin-phones:}") String adminPhones) {
     this.repository = repository;
-    this.adminEmails = Arrays.stream(adminEmails.split(",")).map(String::trim).filter(value -> !value.isBlank()).toArray(String[]::new);
+    this.adminPhoneUids = Arrays.stream(adminPhones.split(",")).map(String::trim)
+      .filter(value -> !value.isBlank()).map(PhoneIdentity::uid).collect(Collectors.toUnmodifiableSet());
   }
 
   @Transactional
   public AccountEntity getOrCreate(AuthenticatedUser user) {
-    return repository.findById(user.uid()).orElseGet(() -> {
-      boolean admin = Arrays.stream(adminEmails).anyMatch(email -> email.equalsIgnoreCase(user.email()));
-      var account = new AccountEntity(user.uid(), user.email(), admin ? AccountRole.ADMIN : AccountRole.CUSTOMER, AccountStatus.ACTIVE);
-      if (user.verifiedPhone() != null) account.updateProfile("", user.verifiedPhone());
-      return repository.save(account);
-    });
+    boolean bootstrapAdmin = user.verifiedPhone() != null && adminPhoneUids.contains(user.uid())
+      && user.uid().equals(PhoneIdentity.uid(user.verifiedPhone()));
+    var existing = bootstrapAdmin ? repository.findByUid(user.uid()) : repository.findById(user.uid());
+    if (existing.isPresent()) {
+      var account = existing.get();
+      if (bootstrapAdmin && account.getStatus() == AccountStatus.ACTIVE && account.getRole() == AccountRole.CUSTOMER) {
+        account.assignAccess(AccountRole.ADMIN, Set.of());
+      }
+      return account;
+    }
+    var account = new AccountEntity(user.uid(), user.email(), bootstrapAdmin ? AccountRole.ADMIN : AccountRole.CUSTOMER, AccountStatus.ACTIVE);
+    if (user.verifiedPhone() != null) account.updateProfile("", user.verifiedPhone());
+    return repository.save(account);
   }
 
   @Transactional(readOnly = true)

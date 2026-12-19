@@ -24,7 +24,6 @@ foreach ($line in Get-Content -LiteralPath $envFile) {
 $mapping = [ordered]@{
   FIREBASE_PROJECT_ID       = "EXPO_PUBLIC_FIREBASE_PROJECT_ID"
   FIREBASE_CREDENTIALS_PATH = "FIREBASE_CREDENTIALS_PATH"
-  DELIVERY_ADMIN_EMAILS     = "DELIVERY_ADMIN_EMAILS"
   DATABASE_URL              = "DATABASE_URL"
   DATABASE_USERNAME         = "DATABASE_USERNAME"
   DATABASE_PASSWORD         = "DATABASE_PASSWORD"
@@ -41,10 +40,6 @@ foreach ($targetName in $mapping.Keys) {
   $resolved[$targetName] = $value
 }
 
-if ($resolved.DELIVERY_ADMIN_EMAILS -match "@example\.com$") {
-  throw "Replace DELIVERY_ADMIN_EMAILS=admin@example.com in backend/.env with your real Firebase admin email first."
-}
-
 # Relative credential paths are relative to backend/, regardless of the launcher's working directory.
 $credentialPath = $resolved.FIREBASE_CREDENTIALS_PATH
 if (-not [IO.Path]::IsPathRooted($credentialPath)) {
@@ -59,7 +54,7 @@ $resolved.FIREBASE_CREDENTIALS_PATH = $credentialPath
 foreach ($optionalName in @(
   "GEOAPIFY_API_KEY", "KAPINDA_ROUTING_BASE_URL",
   "ZADX_BASE_URL", "ZADX_API_KEY", "ZADX_API_SECRET",
-  "PHONE_LOGIN_ENABLED", "PHONE_OTP_SECRET", "PHONE_LOGIN_HOURLY_LIMIT"
+  "PHONE_LOGIN_ENABLED", "PHONE_OTP_SECRET", "PHONE_LOGIN_HOURLY_LIMIT", "DELIVERY_ADMIN_PHONES"
 )) {
   if ($source.ContainsKey($optionalName)) {
     $resolved[$optionalName] = $source[$optionalName]

@@ -25,6 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class DeliveryRouting {
+  private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(DeliveryRouting.class);
   private static final int MAX_DELIVERY_METERS = 7000;
   record Pin(@NotNull @DecimalMin("-85") @DecimalMax("85") Double latitude,
              @NotNull @DecimalMin("-180") @DecimalMax("180") Double longitude) {
@@ -50,7 +51,7 @@ class DeliveryRouting {
   private final ObjectMapper json;
   private final String baseUrl;
   private final String geoapifyKey;
-  private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+  private final HttpClient http;
 
   DeliveryRouting(RestaurantService restaurants, ObjectMapper json, String baseUrl) {
     this(restaurants, json, baseUrl, "");
@@ -60,10 +61,15 @@ class DeliveryRouting {
   DeliveryRouting(RestaurantService restaurants, ObjectMapper json,
       @Value("${kapinda.routing.base-url:}") String baseUrl,
       @Value("${kapinda.routing.geoapify-key:}") String geoapifyKey) {
+    this(restaurants, json, baseUrl, geoapifyKey, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
+  }
+
+  DeliveryRouting(RestaurantService restaurants, ObjectMapper json, String baseUrl, String geoapifyKey, HttpClient http) {
     this.restaurants = restaurants;
     this.json = json;
     this.baseUrl = baseUrl.strip().replaceAll("/+$", "");
     this.geoapifyKey = geoapifyKey.strip();
+    this.http = http;
   }
 
   boolean configured() {
@@ -95,7 +101,18 @@ class DeliveryRouting {
       stops.add(pickup.coordinates());
     }
     stops.add(destination.coordinates());
-    boolean geoapify = !geoapifyKey.isBlank();
+    if (geoapifyKey.isBlank()) return requestRoute(stops, false);
+    try {
+      return requestRoute(stops, true);
+    } catch (ResponseStatusException error) {
+      if (baseUrl.isBlank() || Thread.currentThread().isInterrupted()
+          || error.getStatusCode() != HttpStatus.SERVICE_UNAVAILABLE) throw error;
+      return requestRoute(stops, false);
+    }
+  }
+
+  private Quote requestRoute(List<String> stops, boolean geoapify) {
+    String provider = geoapify ? "Geoapify" : "OSRM";
     var url = geoapify ? URI.create("https://api.geoapify.com/v1/routing?mode=drive&units=metric&waypoints="
       + URLEncoder.encode(stops.stream().map(stop -> "lonlat:" + stop).collect(java.util.stream.Collectors.joining("|")), StandardCharsets.UTF_8)
       + "&apiKey=" + URLEncoder.encode(geoapifyKey, StandardCharsets.UTF_8))
@@ -103,7 +120,10 @@ class DeliveryRouting {
     var request = HttpRequest.newBuilder(url).timeout(Duration.ofSeconds(6)).GET().build();
     try {
       var response = http.send(request, HttpResponse.BodyHandlers.ofString());
-      if (response.statusCode() != 200 && response.statusCode() != 400) throw routingUnavailable();
+      if (response.statusCode() != 200 && response.statusCode() != 400) {
+        logger.warn("Delivery routing provider {} returned HTTP {}", provider, response.statusCode());
+        throw routingUnavailable();
+      }
       var body = json.readTree(response.body());
       if ("NoRoute".equals(body.path("code").asText()) || "NoSegment".equals(body.path("code").asText())) {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -112,6 +132,7 @@ class DeliveryRouting {
       if (!geoapify && !"Ok".equals(body.path("code").asText())) throw routingUnavailable();
       return readQuote(body, geoapify);
     } catch (IOException e) {
+      logger.warn("Delivery routing provider {} failed: {}", provider, e.getClass().getSimpleName());
       throw routingUnavailable();
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();

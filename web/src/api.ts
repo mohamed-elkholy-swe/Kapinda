@@ -18,6 +18,9 @@ export async function api<T>(path: string, init: RequestInit = {}, protectedRequ
   const headers = new Headers(init.headers);
   if (init.body) headers.set('Content-Type', 'application/json');
   const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (init.signal?.aborted) abort();
+  else init.signal?.addEventListener('abort', abort, { once: true });
   const timeout = setTimeout(() => controller.abort(), 15000);
   let status: number | undefined;
   try {
@@ -51,5 +54,8 @@ export async function api<T>(path: string, init: RequestInit = {}, protectedRequ
     diagnostic('api.failed', { ...request, status, code: errorCode(error), elapsedMs: performance.now() - started });
     if (error instanceof DOMException && error.name === 'AbortError') throw new Error('Connection timed out / انتهت مهلة الاتصال');
     throw error;
-  } finally { clearTimeout(timeout); }
+  } finally {
+    clearTimeout(timeout);
+    init.signal?.removeEventListener('abort', abort);
+  }
 }

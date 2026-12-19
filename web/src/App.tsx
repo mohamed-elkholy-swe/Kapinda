@@ -40,7 +40,6 @@ type CheckoutField = typeof checkoutFields[number];
 type CheckoutErrors = Partial<Record<CheckoutField, [string, string]>>;
 
 export default function App() {
-  const [, setAdminUserId] = useHistoryState<string>('adminUserId', '');
   const [adminSection, setAdminSection] = useHistoryState<string>('admin', 'overview');
   const [, setDeliveryTab] = useHistoryState<string>('deliveries', 'available');
   const [lang, setLang] = useState<'ar' | 'en'>(() => { try { return localStorage.getItem('kapinda:language') === 'en' ? 'en' : 'ar' } catch { return 'ar' } });
@@ -511,7 +510,7 @@ export default function App() {
   }
   const storeNames = new Map(restaurants.map(r => [r.id, t(r.nameAr || r.name, r.nameEn || r.name).trim() || r.name]));
   return <>
-    {user && account?.status === 'ACTIVE' && !login && <PushPrompt key={user.uid} uid={user.uid} t={t} />}
+    {view === 'browse' && user && account?.status === 'ACTIVE' && !login && <PushPrompt key={user.uid} uid={user.uid} t={t} />}
     <div className="topline">{t('من مطاعم مدينتك، لحد باب بيتك', 'From your local favourites, straight to your door')} <span>{t('القناطر الخيرية', 'Al Qanater El Khayria')}</span></div>
     <header className="header"><button className="brand" onClick={() => {
       setView('browse');
@@ -609,7 +608,7 @@ export default function App() {
       {adminUser && view === 'browse' && <section className="panel staff-admin-entry">
         <strong><Icon name="grid" size={20} />{t('مساحة الإدارة', 'Admin workspace')}</strong>
         <button className="primary" type="button" onClick={() => { setAdminSection('overview'); setView('admin'); }}>
-          {t('فتح لوحة التحكم', 'Open dashboard')}<Icon name="chevron" size={18} />
+          {t('فتح لوحة التحكم', 'Open dashboard')}<Icon name="arrow" size={18} />
         </button>
       </section>}
       {view === 'browse' && <HomeBrowse
@@ -904,13 +903,12 @@ export default function App() {
     </StoreNames.Provider>
     {canShop && count > 0 && view !== 'cart' && view !== 'notifications' && <button className="fresh-floating-basket" onClick={() => setView('cart')}><Icon name="bag" /><strong>{count} {t('أصناف', 'items')} · {money(subtotal)}</strong><span>{t('عرض السلة', 'View basket')} <Icon name="arrow" size={19} /></span></button>}
     {adminUser && view === 'admin' ? <nav className="mobile-bottom-nav admin-mobile-nav" aria-label={t('تنقل الإدارة', 'Administration navigation')}><button type='button' onClick={() => setView('browse')}><Icon name='home' /><span>{t('الرئيسية', 'Home')}</span></button>{([
-      ['overview', 'home', t('الإدارة', 'Dashboard')], ['orders', 'orders', t('الطلبات', 'Orders')], ['restaurants', 'bag', t('المطاعم', 'Restaurants')], ['users', 'user', t('المستخدمون', 'Users')], ['offers', 'gift', t('العروض', 'Offers')], ['settings', 'settings', t('الإعدادات', 'Settings')]
+      ['overview', 'grid', t('اللوحة', 'Dashboard')], ['orders', 'orders', t('الطلبات', 'Orders')], ['restaurants', 'food', t('المطاعم', 'Restaurants')]
     ] as const).map(([section, icon, label]) => <button
       key={section}
       className={view === 'admin' && (adminSection === section || (section === 'restaurants' && ['menu', 'restaurant-form'].includes(adminSection))) ? 'active' : ''}
-      aria-current={view === 'admin' && adminSection === section ? 'page' : undefined}
+      aria-current={adminSection === section || (section === 'restaurants' && ['menu', 'restaurant-form'].includes(adminSection)) ? 'page' : undefined}
       onClick={() => {
-        if (section === 'users') setAdminUserId('');
         setAdminSection(section);
         setView('admin');
       }}

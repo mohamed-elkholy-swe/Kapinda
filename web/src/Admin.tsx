@@ -91,7 +91,22 @@ export default function Admin({ t, money, onChange, actorUid, actorRole }: Props
   }
   const active = orders.filter(activeOrder);
   const currentRestaurant = restaurants.find(r => r.id === menuRestaurant);
-  const title = section === 'offers' ? t('العروض', 'Offers') : section === 'discount-codes' ? t('أكواد الخصم', 'Discount codes') : section === 'settings' ? t('الإعدادات', 'Settings') : section === 'users' ? t('المستخدمون', 'Users') : section === 'overview' ? t('كل حاجة تحت عينك.', 'Overview') : section === 'orders' ? t('إدارة الطلبات', 'Order management') : section === 'restaurants' ? t('مطاعمنا المحلية', 'Our local favourites') : section === 'menu' ? currentRestaurant?.name || t('إدارة المنيو', 'Menu management') : editing ? t('تعديل المطعم', 'Edit restaurant') : t('مطعم جديد، حكاية جديدة.', 'A new restaurant. A new favourite.');
+  const sections = [
+    ['overview', 'grid', t('نظرة عامة', 'Overview')],
+    ['orders', 'orders', t('الطلبات', 'Orders')],
+    ['restaurants', 'food', t('المطاعم', 'Restaurants')],
+    ['users', 'user', t('المستخدمون', 'Users')],
+    ['discount-codes', 'clipboard', t('أكواد الخصم', 'Discount codes')],
+    ['offers', 'gift', t('العروض', 'Offers')],
+    ['settings', 'settings', t('الإعدادات', 'Settings')],
+  ] as const;
+  const sectionLabel = t('أقسام الإدارة', 'Admin sections');
+  const restaurantEditor = section === 'menu' || section === 'restaurant-form';
+  const title = section === 'overview' ? t('لوحة التحكم', 'Dashboard')
+    : section === 'orders' ? t('إدارة الطلبات', 'Order management')
+    : section === 'menu' ? currentRestaurant?.name || t('إدارة القائمة', 'Menu management')
+    : section === 'restaurant-form' ? editing ? t('تعديل المطعم', 'Edit restaurant') : t('إضافة مطعم', 'Add restaurant')
+    : sections.find(([key]) => key === section)?.[2];
   function orderTable(list: Order[]) {
     return <OrderWorkspace
       key={section}
@@ -123,15 +138,42 @@ export default function Admin({ t, money, onChange, actorUid, actorRole }: Props
       </> : undefined}
     />;
   }
-  return <div className="admin-shell"><aside className="admin-sidebar"><div className="workspace-label"><BrandMark className="workspace-icon" /><div><strong>{t('كابيندا للأعمال', 'Kapinda workspace')}</strong><small>{t('إدارة المنصة', 'ADMINISTRATION')}</small></div></div><span className="sidebar-caption">{t('مساحة العمل', 'WORKSPACE')}</span><nav aria-label={t('إدارة المنصة', 'Admin navigation')}>{([
-    ['overview', 'grid', t('نظرة عامة', 'Overview')], ['orders', 'orders', t('الطلبات', 'Orders')], ['restaurants', 'food', t('المطاعم', 'Restaurants')], ['users', 'user', t('المستخدمون', 'Users')], ['discount-codes', 'gift', t('أكواد الخصم', 'Discount codes')], ['offers', 'gift', t('العروض', 'Offers')], ['settings', 'settings', t('الإعدادات', 'Settings')],
-  ] as const).map(([key, icon, label]) => <button
-    className={section === key || (key === 'restaurants' && ['menu', 'restaurant-form'].includes(section)) ? 'selected' : ''}
-    key={key}
-    onClick={() => go(key)}
-  ><span><Icon name={icon} size={20} /></span>{label}{key === 'orders' && <b>{loaded ? active.length : '—'}</b>}</button>)}</nav><div className="sidebar-note"><span>✦</span><h3>{t('كل طلب بيفرق.', 'Every order matters.')}</h3><p>{t('مطاعم محلية وتجربة أحسن لأهل مدينتنا.', 'Local restaurants. Better days for our neighbourhood.')}</p></div><small className="sidebar-location">⌖ {t('القناطر الخيرية', 'Al Qanater El Khayria')}</small></aside>
-    <section className="admin-main">{!(section === 'users' && adminUserId) && <div className="dashboard-top"><div>{!['users', 'settings', 'offers'].includes(section) && <span className="eyebrow">{t('مساحة العمل / ', 'WORKSPACE / ')}{section === 'overview' ? t('نظرة عامة', 'OVERVIEW') : section === 'orders' ? t('الطلبات', 'ORDERS') : t('المطاعم', 'RESTAURANTS')}</span>}<h1>{title}</h1>{!['users', 'settings', 'offers'].includes(section) && <p className="muted">{section === 'overview' ? t('أهلاً بيك. دي آخر أخبار مطاعمنا وطلباتنا.', 'Welcome back. Here’s how your neighbourhood is doing.') : t('تفاصيل منظمة، وقرارات أسهل.', 'The right details, right where you need them.')}</p>}</div><div className={section === 'users' ? 'dashboard-actions users-actions' : 'dashboard-actions'}>{!['overview', 'restaurant-form', 'users', 'settings', 'offers', 'discount-codes'].includes(section) && <button className="primary" onClick={addRestaurant}>+ {t('إضافة مطعم', 'Add restaurant')}</button>}</div></div>}
-      {error && <div className="alert" role="alert">{error}</div>}{notice && <p className="success-note" role="status">✓ {notice}</p>}{busy && !loaded && <p className="muted" role="status">{t('جاري تحميل مساحة العمل…', 'Loading your workspace…')}</p>}
+  return <div className="admin-shell">
+    <aside className="admin-sidebar">
+      <div className="workspace-label">
+        <BrandMark className="workspace-icon" />
+        <strong>{t('كابيندا للأعمال', 'Kapinda workspace')}</strong>
+      </div>
+      <nav aria-label={sectionLabel}>{sections.map(([key, icon, label]) => {
+        const selected = section === key || (key === 'restaurants' && restaurantEditor);
+        return <button type="button" className={selected ? 'selected' : ''} aria-current={selected ? 'page' : undefined}
+          key={key} onClick={() => go(key)}>
+          <span><Icon name={icon} size={18} /></span>
+          {label}
+          {key === 'orders' && loaded && <b>{active.length.toLocaleString(t('ar-EG', 'en-EG'))}</b>}
+        </button>;
+      })}</nav>
+      <label className="admin-section-picker">
+        <span>{sectionLabel}</span>
+        <select value={section} onChange={event => go(event.target.value as Section)}>
+          {sections.map(([key, , label]) => <option key={key} value={key}>{label}</option>)}
+          {restaurantEditor && <option value={section} disabled>{title}</option>}
+        </select>
+      </label>
+    </aside>
+    <section className="admin-main" aria-busy={busy && !loaded}>
+      {!(section === 'users' && adminUserId) && <div className="dashboard-top">
+        <h1>{title}</h1>
+        {section === 'restaurants' && <button type="button" className="primary dashboard-create" onClick={addRestaurant}>
+          <Icon name="plus" size={18} />{t('إضافة مطعم', 'Add restaurant')}
+        </button>}
+      </div>}
+      {error && <div className="alert admin-load-error" role="alert">
+        <span>{error}</span>
+        {!loaded && <button type="button" disabled={busy} onClick={() => void run(refresh)}>{t('إعادة المحاولة', 'Retry')}</button>}
+      </div>}
+      {notice && <p className="success-note" role="status">{notice}</p>}
+      {busy && !loaded && <p className="muted" role="status">{t('جارٍ تحميل لوحة الإدارة.', 'Loading your workspace.')}</p>}
       {section === 'settings' && <div className="settings-layout"><div className="admin-settings-grid"><SupportSettings t={t} /><ServiceFeeSettings t={t} /></div><HomeSettingsEditor t={t} /><NotificationComposer t={t} /></div>}
       {section === 'offers' && <HomeOffers t={t} restaurants={restaurants}
         onMenuOfferChange={(storeId, item) => setRestaurants(current => current.map(store => store.id === storeId

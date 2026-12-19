@@ -12,6 +12,7 @@ import Icon from './Icon';
 import Announcement from './Announcement';
 import OrderingNotice from './OrderingNotice';
 import RestaurantImage from './RestaurantImage';
+import RetryImage from './RetryImage';
 import { foodEmoji } from './visuals';
 import type { RestaurantSummary, StoreType } from './types';
 import type { Translate } from './Orders';
@@ -73,7 +74,7 @@ export default function HomeBrowse({ searchOpen, setSearchOpen, actorUid, restau
   }, [query, searchRetry]);
   const [filters, setFilters] = useState(false), [sort, setSort] = useState<StoreSort>('recommended'), [onlyFavourites, setOnlyFavourites] = useState(false);
   const { favorites: favourites, error: favoritesError } = useFavorites(actorUid);
-  const { categories: savedCategories, error: categoryError, reload: reloadCategories } = useRestaurantCategories();
+  const { categories: savedCategories, loading: categoriesLoading, error: categoryError, reload: reloadCategories } = useRestaurantCategories();
   const food = mainCategory === 'food';
   const keyFor = (value: string) => food ? cuisineKey(value, savedCategories)
     : findRestaurantCategory(value, savedCategories)?.id ?? categoryKey(value);
@@ -87,12 +88,14 @@ export default function HomeBrowse({ searchOpen, setSearchOpen, actorUid, restau
   const label = (value: string) => restaurantCategoryLabel(value, savedCategories, t);
   function categoryArt(id: string) {
     const entry = findRestaurantCategory(id, savedCategories);
-    if (entry?.iconUrl) return <img className="cuisine-art" src={entry.iconUrl} alt="" />;
+    const fallback = <span aria-hidden="true" className="cuisine-art extra-category">{foodEmoji(id)}</span>;
+    if (entry?.iconUrl) return <RetryImage src={entry.iconUrl} className="cuisine-art" alt="" decoding="async" fallback={() => fallback} />;
     if (entry?.iconIndex != null) return <span aria-hidden="true" className="cuisine-art cuisine-sprite" style={{ backgroundPosition: cuisineIconPosition(entry.iconIndex) }} />;
-    return <span aria-hidden="true" className="cuisine-art extra-category">{foodEmoji(id)}</span>;
+    return fallback;
   }
-  const tiles = savedCategories.filter(entry => (food && entry.iconIndex != null) || counts.has(entry.id));
+  const tiles = savedCategories.filter(entry => (food && (entry.iconIndex != null || entry.iconUrl)) || counts.has(entry.id));
   const categories = [...new Set([...tiles.map(tile => tile.id), ...counts.keys()])];
+  const categoryLabel = t('أقسام المطاعم', 'Restaurant categories');
   const browseTypes = food && searchOpen && !query && !category && !onlyFavourites;
   useEffect(() => {
     if (searchOpen) setOnlyFavourites(false);
@@ -168,23 +171,43 @@ export default function HomeBrowse({ searchOpen, setSearchOpen, actorUid, restau
         setSearch('');
         setOnlyFavourites(false);
       }}
-    ><span className="main-category-art" aria-hidden="true"><Icon name={c.icon} size={40} /></span><strong>{c.name}</strong>{c.soon && <small>{t('قريباً', 'Coming soon')}</small>}</button>)}</div></section>
+    >
+      <span className="main-category-art" aria-hidden="true"><Icon name={c.icon} size={28} /></span>
+      <span className="main-category-copy"><strong>{c.name}</strong>{c.soon && <small>{t('قريباً', 'Coming soon')}</small>}</span>
+    </button>)}</div></section>
     </>}
     {isComingSoon ? <section className="coming-soon-panel"><span aria-hidden="true"><Icon name={mainCategory === 'food' ? 'food' : mainCategory === 'pharmacy' ? 'pharmacy' : 'groceries'} size={64} /></span><h2>{t('قريباً', 'Coming soon')}</h2><p>{t('نعمل على توفير هذه الخدمة في منطقتك.', 'We are working on bringing this service to your area.')}</p>{mainCategories.filter(c => !c.soon).slice(0, 1).map(c => <button key={c.id} onClick={() => setMainCategory(c.id)}>{c.name}</button>)}</section> : <> {browseTypes && <section id="browse-types">
         <h2>{t('تصفح حسب النوع', 'Browse by type')}</h2>
-        <div className="cuisine-grid">{categories.map(id => <button key={id} aria-pressed={selectedCategory === id} onClick={() => {
-          setCategory(selectedCategory === id ? '' : id);
-          requestAnimationFrame(() => document.getElementById('restaurants')?.scrollIntoView({ block: 'start' }));
-        }}>
-          <strong>{label(id)}</strong>{categoryArt(id)}
-          <small>{(counts.get(id) ?? 0).toLocaleString(t('ar-EG', 'en'))} {t('مطعم', counts.get(id) === 1 ? 'place' : 'places')}</small>
-        </button>)}</div>
+        <div className="cuisine-grid">{categories.map(id => {
+          const count = counts.get(id) ?? 0;
+          return <button type="button" key={id} onClick={() => {
+            setCategory(id);
+            requestAnimationFrame(() => document.getElementById('restaurants')?.scrollIntoView({ block: 'start' }));
+          }}>
+            <span className="cuisine-visual">{categoryArt(id)}</span>
+            <strong>{label(id)}</strong>
+            <small>{count.toLocaleString(t('ar-EG', 'en-EG'))} {t('مطعم', count === 1 ? 'restaurant' : 'restaurants')}</small>
+          </button>;
+        })}</div>
       </section>}
-      {!browseTypes && (food ? <div className="dish-strip" role="group" aria-label={t('تصنيفات المطاعم', 'Restaurant categories')}>
-        {categories.map(id => <button key={id} aria-pressed={selectedCategory === id} onClick={() => setCategory(selectedCategory === id ? '' : id)}>
-          {categoryArt(id)}{label(id)}
-        </button>)}
-      </div> :<div className="food-categories" aria-label={t('تصنيفات المطاعم', 'Restaurant categories')}><button className={!category ? 'selected' : ''} aria-pressed={!category} onClick={() => setCategory('')}><span className="category-bubble"><Icon name="grid" size={27} /></span><span>{t('الكل', 'All')}</span></button>{categories.map(c => <button
+      {!browseTypes && (food ? <section className="home-cuisines">
+        <h2>{categoryLabel}</h2>
+        <div className="dish-strip" role="group" aria-label={categoryLabel} aria-busy={categoriesLoading}>
+          <button type="button" aria-pressed={!selectedCategory} onClick={() => setCategory('')}>
+            <span className="cuisine-visual"><Icon name="grid" size={24} /></span>
+            <span className="cuisine-label">{t('الكل', 'All')}</span>
+          </button>
+          {categories.map(id => <button
+            type="button"
+            key={id}
+            aria-pressed={selectedCategory === id}
+            onClick={() => setCategory(selectedCategory === id ? '' : id)}
+          >
+            <span className="cuisine-visual">{categoryArt(id)}</span>
+            <span className="cuisine-label">{label(id)}</span>
+          </button>)}
+        </div>
+      </section> : <div className="food-categories" role="group" aria-label={categoryLabel}><button className={!category ? 'selected' : ''} aria-pressed={!category} onClick={() => setCategory('')}><span className="category-bubble"><Icon name="grid" size={27} /></span><span>{t('الكل', 'All')}</span></button>{categories.map(c => <button
       className={selectedCategory === c ? 'selected' : ''}
       aria-pressed={selectedCategory === c}
       key={c}

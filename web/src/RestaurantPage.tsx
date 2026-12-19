@@ -16,7 +16,6 @@ import type { Account, Line, MenuItem, ProductSelection, Restaurant } from './ty
 import type { Translate } from './Orders';
 import { foodEmoji } from './visuals';
 import { configurationKey, appearsInOffersCategory, effectivePrice, startingPrice, localizedItemName, displayedDiscount } from './productOptions';
-import './restaurant-compact.css';
 
 type Props = {
   openOffers?: boolean; account: Account | null; actorUid?: string; onLogin: () => void; onRated: () => Promise<void>;
@@ -75,14 +74,16 @@ export default function RestaurantPage({ openOffers, restaurant, promotions, act
     const bar = categoryBar.current, button = bar?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
     if (!bar || !button) return;
     const a = bar.getBoundingClientRect(), b = button.getBoundingClientRect();
-    if (b.left < a.left || b.right > a.right) bar.scrollBy({ left: b.left - a.left - (a.width - b.width) / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    if (b.left < a.left || b.right > a.right) {
+      bar.scrollBy({ left: b.left - a.left - (a.width - b.width) / 2, behavior: 'instant' });
+    }
   }, [selectedCategory]);
   function jump(category: string | null) {
     const target = category === null ? menuRef.current : sections.current.get(category);
     if (!target) return;
     setSelectedCategory(category);
     const barHeight = categoryBar.current?.offsetHeight || 70;
-    window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - barHeight - 24, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - barHeight - 24, behavior: 'instant' });
     target.focus({ preventScroll: true });
   }
   const jumped = useRef(false);

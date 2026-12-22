@@ -1,7 +1,6 @@
 import { StoreNames } from './useLocalizedOrders';
 import CheckoutDiscount, { deliveryDiscountFor, type AppliedDiscount } from './CheckoutDiscount';
 import PhoneLogin from './PhoneLogin';
-import { asciiDigits } from './phoneLoginUtils';
 import { configuredProduct, configurationKey, repriceCartLine, withCampaignPrice } from './productOptions';
 import type { HomeSettings, Offer } from './HomeSettings';
 import { orderingNoticeEn, localizeOrderingMessage } from './orderingHours';
@@ -28,7 +27,8 @@ import { isAdministrator, canUseDelivery, canManageRestaurants } from './permiss
 import Orders from './Orders';
 import { diagnostic, errorCode } from './diagnostics';
 
-const checkoutFields = ['customerName', 'phone', 'pin', 'address'] as const;
+const checkoutFields = ['customerName', 'pin', 'address'] as const;
+const AccountData = lazy(() => import('./AccountData'));
 const Admin = lazy(() => import('./Admin'));
 const Delivery = lazy(() => import('./Delivery'));
 const Profile = lazy(() => import('./Profile'));
@@ -86,7 +86,8 @@ export default function App() {
   const [menuRequest, setMenuRequest] = useState(0);
   const setSelected = (restaurant: { id: string } | null) => setRestaurantId(restaurant?.id || '');
   const [cartLines, setCart] = useState<Line[]>([]);
-  const [view, setView] = useHistoryState<'browse' | 'reviews' | 'cart' | 'track' | 'admin' | 'profile' | 'orders' | 'restaurant' | 'delivery' | 'workspace' | 'restaurantOrders' | 'notifications'>('page', 'browse');
+  const [view, setView] = useHistoryState<'browse' | 'reviews' | 'cart' | 'track' | 'admin' | 'profile' | 'orders' | 'restaurant' | 'delivery' | 'workspace' | 'restaurantOrders' | 'notifications' | 'privacy' | 'delete-account'>('page', 'browse');
+  const accountDataView = view === 'privacy' || view === 'delete-account' ? view : null;
   const cart = useMemo(() => cartLines.map(line => {
     const item = restaurantCache[line.restaurantId]?.menu.find(row => row.id === line.menuItemId);
     return item ? repriceCartLine(line, item, offers) : line;
@@ -252,6 +253,7 @@ export default function App() {
     const current = auth?.currentUser;
     if (!current) return;
 
+    let verifiedPhone: string;
     try {
       const token = await current.getIdTokenResult();
       if (current !== auth?.currentUser) return;
@@ -262,6 +264,7 @@ export default function App() {
         setLogin(true);
         return;
       }
+      verifiedPhone = token.claims.verified_phone;
     } catch (e) {
       if (current === auth?.currentUser) setAccountError(message(e));
       return;
@@ -274,7 +277,7 @@ export default function App() {
           setNotice(t('تم حذف حسابك من كابيندا.', 'Your Kapinda account has been removed.'));
           return;
         }
-        setAccount(result);
+        setAccount({ ...result, phoneNumber: verifiedPhone });
         setView(current => current === 'admin' && !isAdministrator(result.role) || (current === 'workspace' || current === 'restaurantOrders') && !canManageRestaurants(result.role) || current === 'delivery' && !canUseDelivery(result.role) ? 'browse' : current);
         diagnostic('account.sync.succeeded');
       }
@@ -345,8 +348,9 @@ export default function App() {
     });
     setNotice(t('تمت الإضافة إلى السلة', 'Added to your basket'));
   }
-  const [contactDraft, setContactDraft] = useState<Partial<Record<'customerName' | 'phone', string>>>({});
-  useEffect(() => { setContactDraft({}); }, [user?.uid, view]);
+  const [checkoutName, setCheckoutName] = useState<string>();
+  const customerPhone = account?.phoneNumber ?? '';
+  useEffect(() => { setCheckoutName(undefined); }, [user?.uid, view]);
 
   const latitude = deliveryLocation?.lat;
   const longitude = deliveryLocation?.lng;
@@ -412,17 +416,24 @@ export default function App() {
     if (!canShop || submitting.current || !cart.length || !pricesReady) return;
     setCheckoutAttempted(true);
     setCheckoutSubmitError('');
+    function showCheckoutFeedback() {
+      requestAnimationFrame(() => checkoutFeedback.current?.scrollIntoView({ block: 'nearest' }));
+    }
+    if (checkoutAccessMessage) {
+      showCheckoutFeedback();
+      return;
+    }
+    if (account?.status !== 'ACTIVE' || !customerPhone) {
+      setCheckoutSubmitError(t('بيانات الحساب غير جاهزة. حاول مرة أخرى.', 'Your account details are unavailable. Try again.'));
+      showCheckoutFeedback();
+      return;
+    }
     const data = new FormData(event.currentTarget);
     const customerName = String(data.get('customerName') || '').trim();
-    const customerPhone = asciiDigits(String(data.get('phone') || '').trim());
     const customerAddress = String(data.get('address') || '').trim();
     const errors: CheckoutErrors = {};
     if (!customerName) errors.customerName = ['أدخل اسم العميل.', 'Enter your name.'];
     else if (customerName.length > 100) errors.customerName = ['اسم العميل يجب ألا يتجاوز ١٠٠ حرف.', 'Enter a name of at most 100 characters.'];
-    if (!customerPhone) errors.phone = ['أدخل رقم الموبايل.', 'Enter your phone number.'];
-    else if (!/^[+0-9 ()-]{10,20}$/.test(customerPhone) || customerPhone.replace(/\D/g, '').length < 10) {
-      errors.phone = ['أدخل رقم موبايل صحيح.', 'Enter a valid phone number.'];
-    }
     if (!deliveryLocation) errors.pin = ['حدد موقع التوصيل على الخريطة.', 'Choose your delivery location on the map.'];
     if (!customerAddress) errors.address = ['أدخل العنوان بالتفصيل.', 'Enter your detailed address.'];
     else if (customerAddress.length > 255) errors.address = ['العنوان يجب ألا يزيد عن ٢٥٥ حرفًا.', 'Enter an address of at most 255 characters.'];
@@ -436,20 +447,7 @@ export default function App() {
       });
       return;
     }
-    function showCheckoutFeedback() {
-      requestAnimationFrame(() => checkoutFeedback.current?.scrollIntoView({ block: 'nearest' }));
-    }
-
-    if (checkoutAccessMessage || !deliveryLocation) {
-      showCheckoutFeedback();
-      return;
-    }
-    if (!account || account.status !== 'ACTIVE') {
-      setCheckoutSubmitError(t('بيانات الحساب غير جاهزة. حاول مرة أخرى.', 'Your account details are unavailable. Try again.'));
-      showCheckoutFeedback();
-      return;
-    }
-    if (ordersPaused) return;
+    if (!deliveryLocation || ordersPaused) return;
     if (deliveryFee === undefined || !serviceFeeSettings) {
       showCheckoutFeedback();
       return;
@@ -588,7 +586,7 @@ export default function App() {
           {!user && <button type="button" className="primary" onClick={() => setLogin(true)}>{t('تسجيل الدخول', 'Sign in')}</button>}
         </section>}
       </div>}
-      {error && <div className="alert" role="alert">{localizeOrderingMessage(error, t)}<button aria-label={t('إغلاق', 'Dismiss')} onClick={() => setError('')}>×</button></div>}
+      {error && !accountDataView && <div className="alert" role="alert">{localizeOrderingMessage(error, t)}<button aria-label={t('إغلاق', 'Dismiss')} onClick={() => setError('')}>×</button></div>}
       {accountError && <div className="alert" role="alert">{t('تعذر تحميل حسابك.', 'Could not load your account.')} {accountError} <button onClick={() => void syncAccount()}>{t('إعادة المحاولة', 'Retry')}</button></div>}
       {locationOpen && <SavedLocations
         key={uid ?? 'guest'}
@@ -646,7 +644,7 @@ export default function App() {
               setCheckoutAttempted(false);
               setCheckoutErrors({});
               setCheckoutSubmitError('');
-              setContactDraft({});
+              setCheckoutName(undefined);
             }}
           ><Icon name="trash" /></button>}
         </div>
@@ -716,33 +714,22 @@ export default function App() {
                 autoComplete="name"
                 aria-invalid={!!checkoutErrors.customerName}
                 aria-describedby={checkoutErrors.customerName ? 'checkout-customerName-error' : undefined}
-                value={contactDraft.customerName ?? (account?.displayName || user?.displayName || '')}
+                value={checkoutName ?? (account?.displayName || user?.displayName || '')}
                 onChange={event => {
-                  const customerName = event.currentTarget.value;
-                  setContactDraft(draft => ({ ...draft, customerName }));
+                  setCheckoutName(event.currentTarget.value);
                   clearCheckoutError('customerName');
                 }}
               />
               {fieldError('customerName')}
             </label>
-            <label><span>{t('رقم الموبايل', 'Phone number')}{requiredMark}</span>
+            <label><span>{t('رقم الموبايل', 'Phone number')}</span>
               <input
-                id="checkout-phone"
-                name="phone"
                 type="tel"
-                required
-                maxLength={20}
-                autoComplete="tel"
-                aria-invalid={!!checkoutErrors.phone}
-                aria-describedby={checkoutErrors.phone ? 'checkout-phone-error' : undefined}
-                value={contactDraft.phone ?? (account?.phoneNumber || user?.phoneNumber || '')}
-                onChange={event => {
-                  const phone = event.currentTarget.value;
-                  setContactDraft(draft => ({ ...draft, phone }));
-                  clearCheckoutError('phone');
-                }}
+                readOnly
+                dir={customerPhone ? 'ltr' : undefined}
+                value={customerPhone}
+                placeholder={user ? undefined : t('رقم الموبايل المستخدم في تسجيل الدخول', 'Your sign-in mobile number')}
               />
-              {fieldError('phone')}
             </label>
             <div className="checkout-location">
               <span id="checkout-pin-label">{t('موقع التوصيل على الخريطة', 'Delivery location on the map')}{requiredMark}</span>
@@ -878,8 +865,17 @@ export default function App() {
         ordersLabel={ordersLabel}
         savedLocationCount={savedLocations.loading || savedLocations.error ? undefined : savedLocations.locations.length}
         onLocations={() => setLocationOpen('manage')}
+        onPrivacy={() => setView('privacy')}
         onRemoved={() => setNotice(t('تم حذف حسابك من كابيندا.', 'Your Kapinda account has been removed.'))}
         onLogout={() => void logout()}
+      />}
+      {accountDataView && <AccountData
+        view={accountDataView}
+        t={t}
+        signedIn={!!user}
+        accountReady={account?.status === 'ACTIVE'}
+        onContinue={() => user ? setView('profile') : setLogin(true)}
+        onDeleteAccount={() => setView('delete-account')}
       />}
       {view === 'restaurantOrders' && user && canManageRestaurants(account?.role) && <RestaurantOrders key={user.uid + (account?.restaurantIds || []).join(',')} t={t} money={money} canCancel={account?.role !== 'SUB_ADMIN'} />}
       {canShop && (view === 'orders' || view === 'track') && user && account && <Orders
@@ -901,7 +897,7 @@ export default function App() {
       </Suspense>
     </main>
     </StoreNames.Provider>
-    {canShop && count > 0 && view !== 'cart' && view !== 'notifications' && <button className="fresh-floating-basket" onClick={() => setView('cart')}><Icon name="bag" /><strong>{count} {t('أصناف', 'items')} · {money(subtotal)}</strong><span>{t('عرض السلة', 'View basket')} <Icon name="arrow" size={19} /></span></button>}
+    {canShop && count > 0 && view !== 'cart' && view !== 'notifications' && !accountDataView && <button className="fresh-floating-basket" onClick={() => setView('cart')}><Icon name="bag" /><strong>{count} {t('أصناف', 'items')} · {money(subtotal)}</strong><span>{t('عرض السلة', 'View basket')} <Icon name="arrow" size={19} /></span></button>}
     {adminUser && view === 'admin' ? <nav className="mobile-bottom-nav admin-mobile-nav" aria-label={t('تنقل الإدارة', 'Administration navigation')}><button type='button' onClick={() => setView('browse')}><Icon name='home' /><span>{t('الرئيسية', 'Home')}</span></button>{([
       ['overview', 'grid', t('اللوحة', 'Dashboard')], ['orders', 'orders', t('الطلبات', 'Orders')], ['restaurants', 'food', t('المطاعم', 'Restaurants')]
     ] as const).map(([section, icon, label]) => <button
@@ -929,6 +925,8 @@ export default function App() {
       rel="noopener noreferrer"
       aria-label={t('كابيندا على فيسبوك', 'Kapinda on Facebook')}
     ><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M24 12a12 12 0 1 0-13.875 11.854v-8.385H7.078V12h3.047V9.356c0-3.008 1.792-4.67 4.533-4.67 1.313 0 2.686.234 2.686.234v2.953h-1.513c-1.49 0-1.956.925-1.956 1.874V12h3.328l-.532 3.469h-2.796v8.385A12 12 0 0 0 24 12Z" /></svg></a></p>
+      <p><button type="button" className="text-button" onClick={() => setView('privacy')}>{t('سياسة الخصوصية', 'Privacy policy')}</button>{' '}
+        <button type="button" className="text-button" onClick={() => setView('delete-account')}>{t('حذف الحساب', 'Delete account')}</button></p>
       {view === 'cart' && deliveryFee !== undefined && <small className="routing-attribution">
         {quote?.provider === 'geoapify' && <>Powered by <a href="https://www.geoapify.com/">Geoapify</a> · </>}
         <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>

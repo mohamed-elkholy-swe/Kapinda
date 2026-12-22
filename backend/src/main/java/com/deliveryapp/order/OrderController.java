@@ -34,8 +34,10 @@ public class OrderController {
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public OrderResponse create(@RequestAttribute(required = false) AuthenticatedUser authenticatedUser, @Valid @RequestBody CreateOrderRequest request) {
-    if (authenticatedUser != null) accountService.requireShoppingAccess(authenticatedUser);
-    return orderService.create(authenticatedUser == null ? null : authenticatedUser.uid(), request);
+    if (authenticatedUser == null) return orderService.create(null, request);
+    accountService.requireShoppingAccess(authenticatedUser);
+    String phone = authenticatedUser.verifiedPhone();
+    return orderService.create(authenticatedUser.uid(), phone == null ? request : request.withCustomerPhone(phone));
   }
 
   @GetMapping("/{id}")

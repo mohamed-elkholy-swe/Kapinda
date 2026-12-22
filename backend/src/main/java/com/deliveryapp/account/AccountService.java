@@ -26,8 +26,13 @@ public class AccountService {
     var existing = bootstrapAdmin ? repository.findByUid(user.uid()) : repository.findById(user.uid());
     if (existing.isPresent()) {
       var account = existing.get();
-      if (bootstrapAdmin && account.getStatus() == AccountStatus.ACTIVE && account.getRole() == AccountRole.CUSTOMER) {
-        account.assignAccess(AccountRole.ADMIN, Set.of());
+      if (account.getStatus() == AccountStatus.ACTIVE) {
+        if (bootstrapAdmin && account.getRole() == AccountRole.CUSTOMER) {
+          account.assignAccess(AccountRole.ADMIN, Set.of());
+        }
+        if (user.verifiedPhone() != null && !user.verifiedPhone().equals(account.getPhoneNumber())) {
+          account.updateProfile(account.getDisplayName(), user.verifiedPhone());
+        }
       }
       return account;
     }
@@ -47,7 +52,8 @@ public class AccountService {
   public AccountEntity updateProfile(AuthenticatedUser user, UpdateProfileRequest request) {
     AccountEntity account = repository.findByUid(user.uid()).orElseGet(() -> getOrCreate(user));
     if (account.getStatus() != AccountStatus.ACTIVE) throw new SecurityException("Access denied");
-    account.updateProfile(request.displayName().trim(), request.phoneNumber().trim());
+    String phone = user.verifiedPhone() == null ? account.getPhoneNumber() : user.verifiedPhone();
+    account.updateProfile(request.displayName().trim(), phone);
     return repository.save(account);
   }
 

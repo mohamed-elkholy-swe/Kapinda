@@ -19,11 +19,12 @@ type Props = {
   onLocations: () => void;
   savedLocationCount?: number;
   editOnOpen?: boolean;
+  onPrivacy: () => void;
   onRemoved: () => void;
   onLogout: () => void;
 };
 
-export default function Profile({ user, account, t, onSaved, onOrders, ordersLabel, onLocations, savedLocationCount, editOnOpen = false, onRemoved, onLogout }: Props) {
+export default function Profile({ user, account, t, onSaved, onOrders, ordersLabel, onLocations, savedLocationCount, editOnOpen = false, onPrivacy, onRemoved, onLogout }: Props) {
   const [editing, setEditing] = useState(editOnOpen);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -45,7 +46,7 @@ export default function Profile({ user, account, t, onSaved, onOrders, ordersLab
     try {
       const next = await api<Account>('/account/me', {
         method: 'PUT',
-        body: JSON.stringify({ displayName: String(data.get('name')).trim(), phoneNumber: String(data.get('phone')).trim() }),
+        body: JSON.stringify({ displayName: String(data.get('name')).trim(), phoneNumber: phone || undefined }),
       }, true);
       onSaved(next);
       setEditing(false);
@@ -113,17 +114,7 @@ export default function Profile({ user, account, t, onSaved, onOrders, ordersLab
           <input name="name" defaultValue={name} required maxLength={100} autoComplete="name" />
         </label>
         <label>{t('رقم الموبايل', 'Phone number')}
-          <input
-            name="phone"
-            type="tel"
-            defaultValue={phone}
-            required
-            minLength={10}
-            maxLength={20}
-            pattern="[+0-9 \(\)\-]{10,20}"
-            autoComplete="tel"
-            dir="ltr"
-          />
+          <input type="tel" value={phone} readOnly dir={phone ? 'ltr' : undefined} />
         </label>
         {error && <p className="alert" role="alert">{error}</p>}
         <div className="citrus-profile-buttons">
@@ -155,9 +146,10 @@ export default function Profile({ user, account, t, onSaved, onOrders, ordersLab
           dialog.current?.showModal();
         }}
       >
-        <Icon name="trash" />{t('حذف الحساب', 'Remove account')}
+        <Icon name="trash" />{t('حذف الحساب', 'Delete account')}
       </button>}
     </div>
+    <button type="button" className="text-button" onClick={onPrivacy}>{t('سياسة الخصوصية', 'Privacy policy')}</button>
 
     <dialog
       ref={dialog}
@@ -166,13 +158,13 @@ export default function Profile({ user, account, t, onSaved, onOrders, ordersLab
       aria-describedby="remove-account-description"
       onCancel={event => { if (removing) event.preventDefault(); }}
     >
-      <h2 id="remove-account-title">{t('حذف حسابك؟', 'Remove your account?')}</h2>
+      <h2 id="remove-account-title">{t('حذف حسابك؟', 'Delete your account?')}</h2>
       <p id="remove-account-description">{t('سيتم حذف بيانات ملفك الشخصي ومفضلاتك وأماكنك المحفوظة، وتسجيل خروجك. تحتفظ كابيندا بسجلات الطلبات. لا يمكن التراجع عن الحذف.', 'Your profile, favorites, and saved locations will be removed and you’ll be signed out. Kapinda keeps order records. Account removal is permanent.')}</p>
       {removeError && <p className="alert" role="alert">{removeError}</p>}
       <div className="citrus-profile-buttons">
         <button type="button" autoFocus disabled={removing} onClick={() => dialog.current?.close()}>{t('إلغاء', 'Cancel')}</button>
         <button type="button" className="citrus-profile-confirm" disabled={removing} onClick={() => void removeAccount()}>
-          {removing ? t('جاري الحذف…', 'Removing…') : t('حذف الحساب', 'Remove account')}
+          {removing ? t('جارٍ الحذف…', 'Deleting…') : t('حذف الحساب', 'Delete account')}
         </button>
       </div>
     </dialog>

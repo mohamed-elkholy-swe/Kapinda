@@ -21,6 +21,11 @@ public record CreateOrderRequest(
   @NotNull @PositiveOrZero Integer expectedDeliveryFee, @Size(max = 32) String discountCode,
   Integer expectedDiscount, @Size(max = 500) String locationNotes, @PositiveOrZero Integer expectedServiceFee
 ) {
+  CreateOrderRequest withCustomerPhone(String verifiedPhone) {
+    return new CreateOrderRequest(customerName, verifiedPhone, customerAddress, area, items, notes, destination,
+      expectedDeliveryFee, discountCode, expectedDiscount, locationNotes, expectedServiceFee);
+  }
+
   public CreateOrderRequest(String customerName, String customerPhone, String customerAddress, String area,
       List<CreateOrderItemRequest> items, String notes, DeliveryRouting.Pin destination, Integer expectedDeliveryFee,
       String discountCode, Integer expectedDiscount, String locationNotes) {

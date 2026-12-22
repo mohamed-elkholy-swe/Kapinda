@@ -9,19 +9,33 @@ import org.junit.jupiter.api.Test;
 
 class ProfileTest {
   @Test
-  void profileUpdatePreservesIdentityEmailAndRole() {
+  void profileUpdateUsesTheSignInPhoneAndPreservesIdentityEmailAndRole() {
     AccountRepository repository = mock(AccountRepository.class);
     AccountEntity original = new AccountEntity("customer-a", "a@example.test", AccountRole.CUSTOMER, AccountStatus.ACTIVE);
     when(repository.findByUid("customer-a")).thenReturn(Optional.of(original));
     when(repository.save(original)).thenReturn(original);
     AccountEntity saved = new AccountService(repository, "").updateProfile(
-      new AuthenticatedUser("customer-a", "a@example.test"), new UpdateProfileRequest("  Local customer  ", " 01012345678 "));
+      new AuthenticatedUser("customer-a", "a@example.test", "+201012345678"),
+      new UpdateProfileRequest("  Local customer  ", "01087654321"));
     assertEquals("Local customer", saved.getDisplayName());
-    assertEquals("01012345678", saved.getPhoneNumber());
+    assertEquals("+201012345678", saved.getPhoneNumber());
     assertEquals("customer-a", saved.getUid());
     assertEquals("a@example.test", saved.getEmail());
     assertEquals(AccountRole.CUSTOMER, saved.getRole());
     verify(repository).findByUid("customer-a");
+  }
+
+  @Test
+  void existingPhoneAccountLoadsItsVerifiedNumberInPlaceOfAnOldContactNumber() {
+    AccountRepository repository = mock(AccountRepository.class);
+    var user = new AuthenticatedUser("customer-a", "a@example.test", "+201012345678");
+    var account = new AccountEntity(user.uid(), user.email(), AccountRole.CUSTOMER, AccountStatus.ACTIVE);
+    account.updateProfile("Local customer", "01087654321");
+    when(repository.findById(user.uid())).thenReturn(Optional.of(account));
+
+    var loaded = new AccountService(repository, "").getOrCreate(user);
+    assertEquals("+201012345678", loaded.getPhoneNumber());
+    assertEquals("Local customer", loaded.getDisplayName());
   }
 
   @Test
@@ -31,6 +45,7 @@ class ProfileTest {
       assertFalse(validator.validate(new UpdateProfileRequest(" ", "01012345678")).isEmpty());
       assertFalse(validator.validate(new UpdateProfileRequest("Customer", "abc")).isEmpty());
       assertTrue(validator.validate(new UpdateProfileRequest("Customer", "+20 1012345678")).isEmpty());
+      assertTrue(validator.validate(new UpdateProfileRequest("Customer", null)).isEmpty());
     }
   }
 
@@ -48,7 +63,7 @@ class ProfileTest {
   @Test
   void removingAnAccountClearsProfileAndPreventsAccessWithTheSameIdentity() {
     AccountRepository repository = mock(AccountRepository.class);
-    var user = new AuthenticatedUser("customer-a", "a@example.test");
+    var user = new AuthenticatedUser("customer-a", "a@example.test", "+201012345678");
     var account = new AccountEntity(user.uid(), user.email(), AccountRole.CUSTOMER, AccountStatus.ACTIVE);
     account.updateProfile("Local customer", "01012345678");
     account.getFavorites().add("restaurant");

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from './Icon';
 import { clickedDialogBackdrop } from './dialogBackdrop';
+import { getCurrentLocation, hasAndroidLocationSettings, LocationRequestError, openAndroidLocationSettings, type LocationFailure } from './currentLocation';
 import type { Translate } from './Orders';
 
 export type DeliveryLocation = { label: string; lat: number; lng: number };
@@ -22,15 +23,22 @@ function unproject(x: number, y: number, z: number) {
   return { lng: ((x / size * 360 + 180) % 360 + 360) % 360 - 180, lat: clamp(Math.atan(Math.sinh(Math.PI * (1 - 2 * y / size))) * 180 / Math.PI, -85, 85) };
 }
 export default function DeliveryLocationPicker({ t, value, onSave, onClose, onDismiss = onClose, restaurantMode = false, checkoutMode = false, startWithCurrentLocation = false }: { t: Translate; value: DeliveryLocation | null; onSave: (v: DeliveryLocation) => void; onClose: () => void; onDismiss?: () => void; restaurantMode?: boolean; checkoutMode?: boolean; startWithCurrentLocation?: boolean }) {
-  const [point, setPoint] = useState(value || initial), [label, setLabel] = useState(value?.label || ''), [zoom, setZoom] = useState(15), [error, setError] = useState(''), [tilesFailed, setTilesFailed] = useState(false), [busy, setBusy] = useState(false);
+  const [point, setPoint] = useState(value || initial), [label, setLabel] = useState(value?.label || ''), [zoom, setZoom] = useState(15), [tilesFailed, setTilesFailed] = useState(false), [busy, setBusy] = useState(false);
   const [hasPin, setHasPin] = useState(!!value);
+  const [approximatePin, setApproximatePin] = useState(false);
+  const [locationFailure, setLocationFailure] = useState<LocationFailure>();
+  const [settingsUnavailable, setSettingsUnavailable] = useState(false);
   const canSave = !busy && ((checkoutMode || restaurantMode) ? hasPin : !!label.trim());
-  const locationRequested = useRef(false);
+  const locationRequest = useRef<AbortController | null>(null);
   const dialog = useRef<HTMLDialogElement>(null), map = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; x: number; y: number; origin: typeof point; moved: boolean } | null>(null);
   const dragFrame = useRef(0);
   const [size, setSize] = useState({ width: 320, height: 260 });
-  useEffect(() => () => cancelAnimationFrame(dragFrame.current), []);
+  useEffect(() => () => {
+    cancelAnimationFrame(dragFrame.current);
+    locationRequest.current?.abort();
+    locationRequest.current = null;
+  }, []);
   useEffect(() => {
     const el = dialog.current;
     el?.showModal();
@@ -63,34 +71,53 @@ export default function DeliveryLocationPicker({ t, value, onSave, onClose, onDi
     }
     return visible;
   }, [firstX, lastX, firstY, lastY, zoom]);
-  function selectPoint(next: { lat: number; lng: number }) {
+  function selectPoint(next: { lat: number; lng: number }, approximate = false) {
+    locationRequest.current?.abort();
+    locationRequest.current = null;
+    setBusy(false);
+    setLocationFailure(undefined);
     setPoint(next);
     setHasPin(true);
+    setApproximatePin(approximate);
     if (checkoutMode) setLabel('');
   }
   function move(dx: number, dy: number) { selectPoint(unproject(p.x + dx, p.y + dy, zoom)); }
-  function locate() {
-    if (!navigator.geolocation) {
-      setError(t('الموقع غير متاح', 'Location is unavailable'));
-      return;
-    }
+  async function locate() {
+    if (locationRequest.current) return;
+    const request = new AbortController();
+    locationRequest.current = request;
     setBusy(true);
-    setError('');
-    navigator.geolocation.getCurrentPosition(pos => {
-      selectPoint({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+    setLocationFailure(undefined);
+    setSettingsUnavailable(false);
+    try {
+      const { latitude, longitude, accuracy } = await getCurrentLocation(request.signal);
+      if (request.signal.aborted) return;
+      locationRequest.current = null;
+      selectPoint({ lat: latitude, lng: longitude }, accuracy > 100);
       setZoom(17);
-      setBusy(false);
-    }, () => {
-      setError(t('تعذر تحديد موقعك. اختره على الخريطة.', 'Could not get your location. Select it on the map.'));
-      setBusy(false);
-    }, { enableHighAccuracy: true, timeout: 12000 });
+    } catch (error) {
+      if (!request.signal.aborted) {
+        setLocationFailure(error instanceof LocationRequestError ? error.reason : 'unavailable');
+      }
+    } finally {
+      if (locationRequest.current === request) {
+        locationRequest.current = null;
+        setBusy(false);
+      }
+    }
   }
   useEffect(() => {
-    if (startWithCurrentLocation && !locationRequested.current) {
-      locationRequested.current = true;
-      locate();
-    }
+    if (!startWithCurrentLocation) return;
+    const frame = requestAnimationFrame(() => void locate());
+    return () => cancelAnimationFrame(frame);
   }, [startWithCurrentLocation]);
+  const settingsAction = (locationFailure === 'disabled' || locationFailure === 'denied') && hasAndroidLocationSettings()
+    ? locationFailure : undefined;
+  const locationMessage = locationFailure === 'disabled'
+    ? t('خدمة الموقع مقفولة على جهازك. شغّلها وحاول مرة تانية.', 'Location is turned off on this device. Turn it on and try again.')
+    : locationFailure === 'denied'
+      ? t('اسمح لكابيندا بالوصول للموقع أثناء استخدام التطبيق وحاول مرة تانية.', 'Allow Kapinda to access your location while using the app, then try again.')
+      : t('تعذر تحديد موقعك. حاول مرة تانية أو حدد موقعك على الخريطة.', 'Could not get your location. Try again or place the pin on the map.');
   return <dialog ref={dialog} className="delivery-map-dialog" aria-labelledby="delivery-map-title" onClick={event => {
     if (clickedDialogBackdrop(event)) onDismiss();
   }} onCancel={e => {
@@ -109,6 +136,12 @@ export default function DeliveryLocationPicker({ t, value, onSave, onClose, onDi
   >
       <div className="section-heading"><h2 id="delivery-map-title">{restaurantMode ? t('حدد موقع المطعم', 'Choose restaurant location') : t('حدد موقع التوصيل', 'Choose delivery location')}</h2><button type="button" aria-label={t('إغلاق', 'Close')} onClick={onDismiss}>×</button></div>
       <p>{restaurantMode ? t('حرّك الخريطة أو اضغط عليها لتحديد موقع المطعم.', 'Drag the map or tap to position the restaurant pin.') : t('حرّك الخريطة أو اضغط عليها لتحديد الموقع. يمكنك أيضاً استخدام موقعك الحالي.', 'Drag the map or tap to position the pin. You can also use your current location.')}</p>
+      <button type="button" disabled={busy} onClick={() => void locate()}><Icon name="pin" size={18} />{busy ? t('جاري تحديد الموقع…', 'Locating…') : t('استخدم موقعي الحالي', 'Use my current location')}</button>
+      {locationFailure && <p role="alert" className="alert">{locationMessage}</p>}
+      {settingsAction && !settingsUnavailable && <button type="button" onClick={() => {
+        void openAndroidLocationSettings(settingsAction).catch(() => setSettingsUnavailable(true));
+      }}>{settingsAction === 'disabled' ? t('افتح إعدادات الموقع', 'Open Location settings') : t('افتح إعدادات التطبيق', 'Open app settings')}</button>}
+      {approximatePin && <small role="status">{t('الموقع تقريبي. عدّل الدبوس لو المكان مش دقيق.', 'This location is approximate. Move the pin if needed.')}</small>}
       <div
         className="delivery-map"
         ref={map}
@@ -174,8 +207,6 @@ export default function DeliveryLocationPicker({ t, value, onSave, onClose, onDi
           rel="noreferrer"
         >© OpenStreetMap contributors</a>
       </div>{tilesFailed && <small role="status">{t("بعض أجزاء الخريطة غير متاحة. يمكنك استخدام موقعك الحالي أو إعادة المحاولة لاحقاً.", "Some map tiles could not load. Use your current location or try again later.")}</small>}<div className="map-controls" dir="ltr"><button type="button" aria-label={t("تكبير", "Zoom in")} disabled={zoom >= 19} onClick={() => setZoom(z => z + 1)}>+</button><button type="button" aria-label={t("تصغير", "Zoom out")} disabled={zoom <= 11} onClick={() => setZoom(z => z - 1)}>−</button></div>
-      <button type="button" disabled={busy} onClick={locate}><Icon name="pin" size={18} />{busy ? t('جاري تحديد الموقع…', 'Locating…') : t('استخدم موقعي الحالي', 'Use my current location')}</button>
-      {error && <p role="alert" className="alert">{error}</p>}
       <small dir="ltr">{point.lat.toFixed(5)}, {point.lng.toFixed(5)}</small>{!restaurantMode && !checkoutMode && <label>{t('العنوان أو اسم المكان', 'Address or place name')}<input
         value={label}
         required
